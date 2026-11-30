@@ -98,6 +98,13 @@ Limits, in order:
 - Restarting the server to pick up an edit produces a new honest manifest. Old clients are not told. There is no revocation list.
 - Verification does not authenticate the peer. On stdio the peer is the child process. On any future transport, TLS or an equivalent would be a separate problem this trial does not solve.
 
+
+## CodeModeClient (discovery only)
+
+4.2.6 adds an experimental `CodeModeClient` that wraps a client and presents `search`, `get_schema`, and `execute` meta-tools. This trial wraps the in-process catalog server and uses only `search` and `get_schema` to find `catalog_ping`. It does not call `execute`.
+
+`execute` runs caller-supplied Python in a local sandbox and requires the `fastmcp[code-mode]` extra (`pydantic-monty`). Adding that extra, or running even a hardcoded `execute` block, would widen this stdio trial's risk, so the extra is not in the lock and the tests fail if they start calling `execute`.
+
 ## Recommendation
 
 Do not make this the team's shared skill catalog.

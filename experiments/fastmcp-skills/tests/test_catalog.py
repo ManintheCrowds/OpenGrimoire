@@ -105,9 +105,9 @@ def test_ci_workflow_runs_the_skills_suite() -> None:
     assert "fastmcp-skills" in needs
 
 
-def test_readme_points_at_4_2_5_and_the_advisory_range() -> None:
+def test_readme_points_at_4_2_6_and_the_advisory_range() -> None:
     readme = (Path(server.__file__).resolve().parent / "README.md").read_text(encoding="utf-8")
-    assert "https://github.com/PrefectHQ/fastmcp/releases/tag/v4.2.5" in readme
+    assert "https://github.com/PrefectHQ/fastmcp/releases/tag/v4.2.6" in readme
     assert "releases/tag/v4.2.0" not in readme
     assert ">=2.13.0, <=4.2.3" in readme
     assert "patched in 4.2.4" in readme
@@ -116,7 +116,7 @@ def test_readme_points_at_4_2_5_and_the_advisory_range() -> None:
 
 def test_runtime_pins() -> None:
     assert sys.version_info >= (3, 11)
-    assert version("fastmcp") == "4.2.5"
+    assert version("fastmcp") == "4.2.6"
     assert server.TRANSPORT == "stdio"
 
 
@@ -177,7 +177,7 @@ def _guard_compares_installed_version(func: ast.FunctionDef) -> bool:
             and isinstance(test.ops[0], ast.NotEq)
             and len(test.comparators) == 1
             and isinstance(test.comparators[0], ast.Constant)
-            and test.comparators[0].value == "4.2.5"
+            and test.comparators[0].value == "4.2.6"
         )
         if not exact:
             continue
@@ -191,14 +191,14 @@ def _guard_compares_installed_version(func: ast.FunctionDef) -> bool:
     return False
 
 
-def test_version_guard_rejects_anything_but_4_2_5_before_import() -> None:
+def test_version_guard_rejects_anything_but_4_2_6_before_import() -> None:
     """A no-op gate, or one that also accepts 4.2.0, fails this test."""
     tree = _server_tree()
     fastmcp_import = _first_fastmcp_import(tree)
     guard = next(
         stmt
         for stmt in tree.body
-        if isinstance(stmt, ast.FunctionDef) and stmt.name == "_require_fastmcp_4_2_5"
+        if isinstance(stmt, ast.FunctionDef) and stmt.name == "_require_fastmcp_4_2_6"
     )
     assert guard.lineno < fastmcp_import.lineno
     assert _guard_compares_installed_version(guard)
@@ -206,7 +206,7 @@ def test_version_guard_rejects_anything_but_4_2_5_before_import() -> None:
         isinstance(stmt, ast.Expr)
         and isinstance(stmt.value, ast.Call)
         and isinstance(stmt.value.func, ast.Name)
-        and stmt.value.func.id == "_require_fastmcp_4_2_5"
+        and stmt.value.func.id == "_require_fastmcp_4_2_6"
         and stmt.lineno < fastmcp_import.lineno
         for stmt in tree.body
     )
@@ -241,7 +241,7 @@ def _requirement_names(text: str) -> dict[str, str]:
 
 
 _FASTMCP_WHEEL_SHA256 = (
-    "733f6a59705c4141ad74b1aa889561fbccd2790a74e18c4c72d4b08611746107"
+    "828b8b34f4b0b4656ee7e2cdfc49989e30d6a2b4b3d234fd3203fe1bb3632734"
 )
 
 
@@ -279,16 +279,16 @@ def test_requirements_hash_pin_fastmcp_and_dependencies() -> None:
     root = Path(server.__file__).resolve().parent
     pinned = _hashed_requirements((root / "requirements.txt").read_text(encoding="utf-8"))
     spec, hashes = pinned["fastmcp"]
-    assert spec == "fastmcp==4.2.5"
+    assert spec == "fastmcp==4.2.6"
     assert _FASTMCP_WHEEL_SHA256 in hashes
     slim_spec, slim_hashes = pinned["fastmcp-slim"]
-    assert slim_spec.split("==", 1)[1] == "4.2.5"
+    assert slim_spec.split("==", 1)[1] == "4.2.6"
     assert slim_hashes
     missing = [name for name, (_spec, digests) in pinned.items() if not digests]
     assert missing == []
 
 
-def test_declared_fastmcp_pin_is_exactly_4_2_5() -> None:
+def test_declared_fastmcp_pin_is_exactly_4_2_6() -> None:
     root = Path(server.__file__).resolve().parent
     pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     direct = [
@@ -297,9 +297,9 @@ def test_declared_fastmcp_pin_is_exactly_4_2_5() -> None:
         if spec.split("[", 1)[0].split("=", 1)[0].split("<", 1)[0].split(">", 1)[0].split("!", 1)[0].split("~", 1)[0]
         == "fastmcp"
     ]
-    assert direct == ["fastmcp==4.2.5"]
+    assert direct == ["fastmcp==4.2.6"]
     locked = _requirement_names((root / "requirements.txt").read_text(encoding="utf-8"))
-    assert locked["fastmcp"] == "fastmcp==4.2.5"
+    assert locked["fastmcp"] == "fastmcp==4.2.6"
 
 
 _NETWORK_TRANSPORTS = frozenset({"http", "sse", "streamable-http"})

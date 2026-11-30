@@ -9,6 +9,8 @@ This directory does not change the app. OpenGrimoire still has no first-party MC
 - Python **3.11 or newer**. FastMCP 4.2.6 declares `Requires-Python: >=3.11`, and `server.py` refuses to import on older interpreters.
 - `fastmcp==4.2.6` exactly. [GHSA-78c8-3jhx-5mg7](https://github.com/PrefectHQ/fastmcp/security/advisories/GHSA-78c8-3jhx-5mg7) (OAuthProxy can redeem one authorization code more than once) affects fastmcp `>=2.13.0, <=4.2.3` and is patched in 4.2.4. This server is stdio-only and does not construct `OAuthProxy`, so that path is not reached here; the pin still stays off the affected releases. The older floor of **4.1.2** still applies: [GHSA-gpgx-58w2-xwwf](https://github.com/PrefectHQ/fastmcp/security/advisories/GHSA-gpgx-58w2-xwwf) is fixed in 4.0.11, and 4.1.2 closes the rest of that October 2026 batch. The pin is exact so a resolver cannot float onto 4.3 while this trial is the reference. `pip install -r requirements.txt` checks the PyPI artifact hashes in that file.
 
+4.2.6 no longer installs Authlib with FastMCP, and it moves experimental events into the separate `fastmcp-events` package. This trial never imported `authlib`, `fastmcp.experimental.events`, or `fastmcp_events`, so those packages are not added as dependencies. Tests assert that the source, the declared pins, the hash lock, and the installed environment stay free of them.
+
 ## Which skills API this uses
 
 4.2 renamed the authoring type to `Skill` and moved the wire entry to `MCPSkill`. This server builds skills with `Skill` and serves them with `SkillCatalogProvider` from `fastmcp.skills.provider`.

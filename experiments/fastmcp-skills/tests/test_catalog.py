@@ -5,6 +5,8 @@ from __future__ import annotations
 import ast
 import asyncio
 import hashlib
+import importlib
+import importlib.util
 import sys
 import tomllib
 from collections.abc import Awaitable, Callable
@@ -531,3 +533,67 @@ def test_skills_list_requires_the_client_extension() -> None:
 
 def entry_source(entry: server.CatalogEntry) -> bytes:
     return server.source_path(entry).read_bytes()
+
+
+
+_EVENTS_OR_AUTHLIB_ROOTS = (
+    "authlib",
+    "fastmcp.experimental.events",
+    "fastmcp_events",
+)
+
+
+def _imported_modules(path: Path) -> list[str]:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    names: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module is not None:
+            names.append(node.module)
+    return names
+
+
+def _is_events_or_authlib(name: str) -> bool:
+    return any(
+        name == root or name.startswith(root + ".")
+        for root in _EVENTS_OR_AUTHLIB_ROOTS
+    )
+
+
+def test_trial_does_not_import_events_or_authlib() -> None:
+    """The trial never used the 4.2.5 events API or Authlib, so 4.2.6 needs no port."""
+    root = Path(server.__file__).resolve().parent
+    py_files = [root / "server.py", *sorted((root / "tests").glob("*.py"))]
+    offenders = [
+        f"{path.relative_to(root)}:{name}"
+        for path in py_files
+        for name in _imported_modules(path)
+        if _is_events_or_authlib(name)
+    ]
+    assert offenders == []
+
+
+def test_pins_and_lock_exclude_events_and_authlib() -> None:
+    """Do not add authlib or fastmcp-events; 4.2.6 no longer pulls Authlib transitively."""
+    root = Path(server.__file__).resolve().parent
+    pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    declared = list(pyproject["project"]["dependencies"])
+    declared.extend(pyproject["project"].get("optional-dependencies", {}).get("test", []))
+    assert not any(_is_events_or_authlib(spec.split("[", 1)[0].split("=", 1)[0]) for spec in declared)
+
+    requirements_in = (root / "requirements.in").read_text(encoding="utf-8")
+    for forbidden in ("authlib", "fastmcp-events", "fastmcp_events", "fastmcp.experimental.events"):
+        assert forbidden not in requirements_in
+
+    pinned = _hashed_requirements((root / "requirements.txt").read_text(encoding="utf-8"))
+    assert "authlib" not in pinned
+    assert "fastmcp-events" not in pinned
+    assert "fastmcp_events" not in pinned
+
+
+def test_runtime_does_not_install_events_or_authlib() -> None:
+    assert importlib.util.find_spec("authlib") is None
+    assert importlib.util.find_spec("fastmcp_events") is None
+    with pytest.raises(ModuleNotFoundError, match="fastmcp.experimental.events"):
+        importlib.import_module("fastmcp.experimental.events")

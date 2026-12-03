@@ -100,6 +100,7 @@ describe('scanTeamText', () => {
       ['small form at', 'name\uFE6Bcorp.lan'],
       ['ideographic full stop', 'name@corp\u3002lan'],
       ['spelled out', 'name [at] corp [dot] lan'],
+      ['defanged', 'name[@]corp[.]lan'],
     ])('rejects disguised email (%s)', (_label, value) => {
       expect(scanTeamText(value)).toBe('contains_email');
     });
@@ -109,6 +110,7 @@ describe('scanTeamText', () => {
       ['Cyrillic a and o', 'deploy to \u0430cme-cl\u043Eud.shop'],
       ['Greek omicron', 'ping h\u03BFst.example'],
       ['ideographic full stop', 'nas\u3002home'],
+      ['defanged', 'build[.]acme-client[.]shop'],
     ])('rejects disguised hostname (%s)', (_label, value) => {
       expect(scanTeamText(value)).toBe('contains_hostname');
     });
@@ -118,6 +120,8 @@ describe('scanTeamText', () => {
       ['hex IPv4', 'host 0xC0A80101 down'],
       ['dotted hex IPv4', 'host 0xC0.0xA8.0x01.0x01 down'],
       ['mixed dotted hex', 'host 0x7f.0.0.1'],
+      ['defanged dots', 'host 192[.]0[.]2[.]10'],
+      ['defanged parens', 'host 10(.)0(.)0(.)1'],
       ['fullwidth digits', 'host \uFF11\uFF10.0.0.1'],
     ])('rejects alternate IP spellings (%s)', (_label, value) => {
       expect(scanTeamText(value)).toBe('contains_ip');

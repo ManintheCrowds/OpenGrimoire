@@ -9,12 +9,14 @@ activity only. Handoffs (graph edges), routine runs and approvals come in later 
 | Route | Method | Gate | Purpose |
 | --- | --- | --- | --- |
 | `/api/team/v1/status` | POST | alignment write gate: `x-alignment-context-key` (503 when `ALIGNMENT_CONTEXT_API_SECRET` is unset) | Append one status record |
-| `/api/team/v1/state` | GET | brain-map read gate: `x-brain-map-key` or operator session (503 when `BRAIN_MAP_SECRET` is unset) | Latest record per agent |
+| `/api/team/v1/state` | GET | brain-map read gate: `x-brain-map-key`, operator session, or the dashboard read key `x-dashboard-read-key` (503 when `BRAIN_MAP_SECRET` is unset) | Latest record per agent |
 | `/api/team/v1/graph` | GET | brain-map read gate | Nodes (one per agent) and edges |
 | `/api/team/v1/history` | GET | brain-map read gate | Append-only records, newest first |
 
-Keys are read from headers only, never from the query string. Scoped keys (a GET-only read key
-and one write key per bot) do not exist yet; see Known gaps.
+Keys are read from headers only, never from the query string. The optional GET-only dashboard read
+key (`OPENGRIMOIRE_DASHBOARD_READ_KEY`, header `x-dashboard-read-key`) works on the three GET
+routes above. `POST /api/team/v1/status` answers 403 to it, even alongside the write key, and it
+never counts as an operator session. Per-bot write keys do not exist yet; see Known gaps.
 
 ## Record (POST body)
 
@@ -168,10 +170,9 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:3001/api/team/
 
 ## Known gaps
 
-- **Scoped keys.** Reads use the shared brain-map key (or an operator session) and writes use the
-  shared alignment key. A GET-only read key and one write key per bot, with the writer bound to
-  the key, are pending a decision and not built here. Until then any write-key holder can post as
-  any `agent_id`.
+- **Per-bot write keys.** Writes use the shared alignment key. One write key per bot, with the
+  writer bound to the key, comes later. Until then any write-key holder can post as any
+  `agent_id`. (The GET-only dashboard read key exists; see Routes.)
 - **Handoffs.** Graph edges stay empty until piece 3.
 - **Routine runs.** Only the `manual` route exists; `routine` is reserved.
 - **Approvals.** `resolved_by_andre_at` and any approval flow are a later piece and are rejected

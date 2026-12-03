@@ -14,6 +14,7 @@ vi.mock('@/lib/auth/session', () => ({
 
 // Placeholder values only.
 const READ_KEY = 'placeholder-read-key';
+const DASHBOARD_KEY = 'placeholder-dashboard-read-key';
 const WRITE_KEY = 'placeholder-alignment-key';
 const ORIGINAL_DB_PATH = process.env.OPENGRIMOIRE_DB_PATH;
 let tempDir: string;
@@ -52,6 +53,7 @@ describe('team read routes', () => {
     process.env.OPENGRIMOIRE_DB_PATH = path.join(tempDir, 'opengrimoire.sqlite');
     vi.stubEnv('BRAIN_MAP_SECRET', READ_KEY);
     vi.stubEnv('ALIGNMENT_CONTEXT_API_SECRET', WRITE_KEY);
+    vi.stubEnv('OPENGRIMOIRE_DASHBOARD_READ_KEY', DASHBOARD_KEY);
     mocks.cookies.mockResolvedValue({ get: () => undefined });
     mocks.verifyAdminSessionToken.mockResolvedValue(null);
     vi.spyOn(console, 'info').mockImplementation(() => {});
@@ -69,6 +71,43 @@ describe('team read routes', () => {
     vi.stubEnv('BRAIN_MAP_SECRET', '');
     const { get } = await load();
     expect((await get[route](read(route))).status).toBe(503);
+  });
+
+  it.each(ROUTES)('%s: GET accepts the dashboard read key on its own', async (route) => {
+    const { get } = await load();
+    const res = await get[route](read(route, '', { 'x-dashboard-read-key': DASHBOARD_KEY }));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
+  });
+
+  it.each(ROUTES)('%s: a wrong dashboard read key is 401, even with a session or the brain-map key', async (route) => {
+    mocks.cookies.mockResolvedValue({ get: () => ({ value: 'placeholder-operator-session' }) });
+    mocks.verifyAdminSessionToken.mockResolvedValue({ sub: 'operator-placeholder' });
+    const { get } = await load();
+    for (const extra of [{}, { 'x-brain-map-key': READ_KEY }] as Array<Record<string, string>>) {
+      const res = await get[route](read(route, '', { 'x-dashboard-read-key': 'placeholder-wrong', ...extra }));
+      expect(res.status).toBe(401);
+      expect(await res.text()).not.toContain('placeholder-wrong');
+    }
+  });
+
+  it('POST /api/team/v1/status refuses the dashboard read key with 403 and appends nothing', async () => {
+    const { get, POST } = await load();
+    const res = await POST(
+      new Request('http://localhost/api/team/v1/status', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-dashboard-read-key': DASHBOARD_KEY,
+          'x-alignment-context-key': WRITE_KEY,
+        },
+        body: JSON.stringify({ agent_id: 'agent-alpha', name: 'agent-alpha', topic: 'topic-one', state: 'working' }),
+      }),
+    );
+    expect(res.status).toBe(403);
+    expect(await res.text()).not.toContain(DASHBOARD_KEY);
+    const history = await (await get.history(read('history'))).json();
+    expect(history.records).toEqual([]);
   });
 
   it.each(ROUTES)('%s: 401 without a key, with a wrong key, with the write key, or a query key', async (route) => {

@@ -388,7 +388,7 @@ export const openApiDocument = {
         summary: 'Team state: latest status row per agent (schema_version 1)',
         description:
           'Returns schema_version, generated_at and agents[]: agent_id, name, topic, task, state, blocker, waiting_on_andre {flag, ask}, last_activity_at, updated_at, source, source_missing. Nulls are explained in source_missing, never guessed.',
-        security: [{ BrainMapKey: [] }, { OperatorSession: [] }],
+        security: [{ BrainMapKey: [] }, { OperatorSession: [] }, { DashboardReadKey: [] }],
         responses: {
           '200': { description: 'Team state JSON' },
           '401': { description: 'Missing or wrong x-brain-map-key and no operator session' },
@@ -400,7 +400,7 @@ export const openApiDocument = {
       get: {
         summary: 'Team graph JSON (nodes keyed by agent_id, labelled by name)',
         description: 'Edges are empty until handoffs are collected; source_missing.edges says so.',
-        security: [{ BrainMapKey: [] }, { OperatorSession: [] }],
+        security: [{ BrainMapKey: [] }, { OperatorSession: [] }, { DashboardReadKey: [] }],
         responses: {
           '200': { description: 'nodes + edges' },
           '401': { description: 'Missing or wrong x-brain-map-key and no operator session' },
@@ -412,7 +412,7 @@ export const openApiDocument = {
       get: {
         summary: 'Append-only team status history, newest first',
         description: 'Query: limit (1-200, default 50), cursor (next_cursor from the previous page), agent_id.',
-        security: [{ BrainMapKey: [] }, { OperatorSession: [] }],
+        security: [{ BrainMapKey: [] }, { OperatorSession: [] }, { DashboardReadKey: [] }],
         responses: {
           '200': { description: 'records + next_cursor' },
           '400': { description: 'invalid_pagination or invalid_agent_id' },
@@ -573,7 +573,7 @@ export const openApiDocument = {
         in: 'header',
         name: 'x-dashboard-read-key',
         description:
-          'Optional OPENGRIMOIRE_DASHBOARD_READ_KEY. Accepted only on GET /api/brain-map/graph and GET /api/brain-map/meta; 403 on every other method and route, and never an operator session. Header only.',
+          'Optional OPENGRIMOIRE_DASHBOARD_READ_KEY. Accepted only on GET /api/brain-map/graph, /api/brain-map/meta and /api/team/v1/state, /graph, /history; 403 on every other method and route, and never an operator session. Header only.',
       },
       SurveyVizKey: {
         type: 'apiKey',

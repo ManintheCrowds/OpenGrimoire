@@ -383,6 +383,21 @@ export const openApiDocument = {
         },
       },
     },
+    '/api/team/v1/status': {
+      post: {
+        summary: 'Append one team status record (schema_version 1, append-only)',
+        description:
+          'Body: agent_id, name, optional topic, task, state (working|waiting|blocked|idle), blocker, waiting_on_andre {flag, ask}, last_activity_at (ISO 8601 with offset). Free text is capped at 80 chars and scanned; source is server-set and rejected in the body; resolved_by_andre_at is rejected. Errors: { error: <fixed class>, field? }. See docs/TEAM_COLLECTOR.md.',
+        security: [{ AlignmentApiKey: [] }],
+        responses: {
+          '201': { description: 'Stored record with server-set source and updated_at' },
+          '400': { description: 'Fixed error class (never echoes the value)' },
+          '401': { description: 'Missing or wrong x-alignment-context-key' },
+          '413': { description: 'body_too_large' },
+          '503': { description: 'ALIGNMENT_CONTEXT_API_SECRET not configured' },
+        },
+      },
+    },
   },
   components: {
     schemas: {

@@ -264,6 +264,12 @@ const CAPABILITIES = {
         'OpenGrimoire operator session cookie OR OPERATOR_PROBE_INGEST_SECRET + x-operator-probe-ingest-key (503 if neither session nor secret configured for non-session callers)',
     },
     {
+      path: '/api/team/v1/status',
+      methods: ['POST'],
+      auth:
+        'ALIGNMENT_CONTEXT_API_SECRET required (503 when unset): x-alignment-context-key. Append-only team status record (schema_version 1); source is set by the server; see docs/TEAM_COLLECTOR.md',
+    },
+    {
       path: '/api/auth/login',
       methods: ['POST'],
       auth: 'Body { password }; sets session cookie',

@@ -113,7 +113,7 @@ const CAPABILITIES = {
     'BRAIN_MAP_SECRET (required; 503 when unset): x-brain-map-key or operator session cookie (same origin)',
     'Operator session: POST /api/auth/login sets HTTP-only cookie (OPENGRIMOIRE_ADMIN_PASSWORD or OPENGRIMOIRE_ADMIN_PASSWORD_HASH + OPENGRIMOIRE_SESSION_SECRET)',
     SURVEY_READ_GATE_CAPABILITIES_AUTH_ENV_HINT,
-    'Harness profiles: operator session cookie or x-alignment-context-key for catalog/CRUD/OpenHarness bundle; /api/harness-profiles/select is public for Sync Session startup',
+    'Harness profiles: operator session cookie or x-alignment-context-key for catalog/CRUD/OpenHarness bundle and /api/harness-profiles/select',
     'POST /api/auth/login: rate limited 10 requests per 60s per IP (middleware; single process)',
     'OPERATOR_PROBE_INGEST_SECRET + header x-operator-probe-ingest-key for POST /api/operator-probes/ingest when runners have no operator cookie; optional OPERATOR_PROBE_RETENTION_DAYS (default 30)',
     'Optional OPERATOR_PROBE_ADMIN_SECRET + header x-operator-probe-admin-key for GET|DELETE /api/admin/operator-probes… without operator session (never use x-alignment-context-key here)',
@@ -339,7 +339,7 @@ const CAPABILITIES = {
     {
       path: '/api/harness-profiles/select',
       methods: ['GET', 'POST'],
-      auth: 'Public profile selection helper for Sync Session start',
+      auth: 'OpenGrimoire operator session cookie or x-alignment-context-key (profile selection helper for Sync Session start)',
     },
     {
       path: '/api/survey/visualization',

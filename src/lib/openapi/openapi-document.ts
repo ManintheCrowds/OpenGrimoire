@@ -199,12 +199,12 @@ export const openApiDocument = {
     '/api/harness-profiles/select': {
       get: {
         summary: 'Resolve selected/default harness profile for Sync Session start',
-        security: [],
+        security: [{ AlignmentApiKey: [] }, { OperatorSession: [] }],
         responses: { '200': { description: 'selected + items' } },
       },
       post: {
         summary: 'Validate and resolve an explicit harness profile selection',
-        security: [],
+        security: [{ AlignmentApiKey: [] }, { OperatorSession: [] }],
         responses: { '200': { description: 'selected profile' } },
       },
     },

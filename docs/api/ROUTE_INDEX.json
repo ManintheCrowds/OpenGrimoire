@@ -191,6 +191,18 @@
       "file": "src/app/api/survey/visualization/route.ts"
     },
     {
+      "path": "/api/team/v1/graph",
+      "file": "src/app/api/team/v1/graph/route.ts"
+    },
+    {
+      "path": "/api/team/v1/history",
+      "file": "src/app/api/team/v1/history/route.ts"
+    },
+    {
+      "path": "/api/team/v1/state",
+      "file": "src/app/api/team/v1/state/route.ts"
+    },
+    {
       "path": "/api/team/v1/status",
       "file": "src/app/api/team/v1/status/route.ts"
     },

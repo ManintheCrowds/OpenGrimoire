@@ -1,6 +1,6 @@
 import type { TeamErrorClass } from './errors';
 import type { TeamStatusSource } from './source';
-import { scanTeamText } from './text-guard';
+import { scanTeamAgentId, scanTeamText } from './text-guard';
 
 /** Version of the team status wire format. Bump only with a migration note in docs/TEAM_COLLECTOR.md. */
 export const TEAM_SCHEMA_VERSION = 1 as const;
@@ -130,6 +130,8 @@ export function validateTeamStatusInput(body: unknown): TeamValidationResult {
     return fail(record.agent_id === undefined ? 'missing_field' : 'invalid_type', 'agent_id');
   }
   if (!AGENT_ID.test(record.agent_id)) return fail('invalid_agent_id', 'agent_id');
+  const agentIdProblem = scanTeamAgentId(record.agent_id);
+  if (agentIdProblem) return fail(agentIdProblem, 'agent_id');
 
   const textFields = {} as Record<'name' | 'topic' | 'task' | 'blocker', string | null>;
   for (const field of ['name', 'topic', 'task', 'blocker'] as const) {

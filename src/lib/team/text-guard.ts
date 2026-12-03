@@ -204,3 +204,15 @@ export function scanTeamText(value: string): TeamErrorClass | null {
   }
   return null;
 }
+
+/** agent_id spells IPs with hyphens (`ip-10-0-0-1`); its own regex already rules out `.`, `@`, `/`. */
+const HYPHEN_IPV4 = /(?<![\d])(?:\d{1,3}-){3}\d{1,3}(?![\d])/;
+
+/**
+ * Scan an agent_id that already matched its format regex. It goes through the same scanners as
+ * free text (secrets, decimal IPs, ...) plus a hyphenated-IPv4 check.
+ */
+export function scanTeamAgentId(value: string): TeamErrorClass | null {
+  if (HYPHEN_IPV4.test(value)) return 'contains_ip';
+  return scanTeamText(value);
+}

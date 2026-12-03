@@ -103,3 +103,27 @@ describe('validateTeamStatusInput', () => {
     expect(validateTeamStatusInput({ ...base, [field]: value })).toEqual({ ok: false, errorClass, field });
   });
 });
+
+describe('agent_id is scanned like free text', () => {
+  // Placeholder values only; the token-shaped id is assembled at runtime.
+  const tokenId = ['q7vx2pl9', 'mk4wr8tz', '1nb6cy3h', 'j5df0sga'].join('');
+
+  it.each([
+    ['hyphenated IPv4', 'ip-10-0-0-1', 'contains_ip'],
+    ['hyphenated IPv4 alone', '192-168-1-5', 'contains_ip'],
+    ['decimal IPv4', '3232235777', 'contains_ip'],
+    ['decimal IPv4 in a name', 'host-3232235777', 'contains_ip'],
+    ['high-entropy token', tokenId, 'contains_secret'],
+    ['localhost', 'localhost', 'contains_hostname'],
+  ])('rejects %s', (_label, agentId, errorClass) => {
+    expect(validateTeamStatusInput({ agent_id: agentId, name: 'agent-alpha' })).toEqual({
+      ok: false,
+      errorClass,
+      field: 'agent_id',
+    });
+  });
+
+  it.each(['agent-alpha', 'agent-beta-2', 'oracle', 'necromancer-01', 'bot-20261203'])('accepts %j', (agentId) => {
+    expect(validateTeamStatusInput({ agent_id: agentId, name: 'agent-alpha' }).ok).toBe(true);
+  });
+});

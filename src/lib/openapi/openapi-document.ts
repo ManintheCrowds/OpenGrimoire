@@ -383,6 +383,44 @@ export const openApiDocument = {
         },
       },
     },
+    '/api/team/v1/state': {
+      get: {
+        summary: 'Team state: latest status row per agent (schema_version 1)',
+        description:
+          'Returns schema_version, generated_at and agents[]: agent_id, name, topic, task, state, blocker, waiting_on_andre {flag, ask}, last_activity_at, updated_at, source, source_missing. Nulls are explained in source_missing, never guessed.',
+        security: [{ BrainMapKey: [] }, { OperatorSession: [] }],
+        responses: {
+          '200': { description: 'Team state JSON' },
+          '401': { description: 'Missing or wrong x-brain-map-key and no operator session' },
+          '503': { description: 'BRAIN_MAP_SECRET not configured' },
+        },
+      },
+    },
+    '/api/team/v1/graph': {
+      get: {
+        summary: 'Team graph JSON (nodes keyed by agent_id, labelled by name)',
+        description: 'Edges are empty until handoffs are collected; source_missing.edges says so.',
+        security: [{ BrainMapKey: [] }, { OperatorSession: [] }],
+        responses: {
+          '200': { description: 'nodes + edges' },
+          '401': { description: 'Missing or wrong x-brain-map-key and no operator session' },
+          '503': { description: 'BRAIN_MAP_SECRET not configured' },
+        },
+      },
+    },
+    '/api/team/v1/history': {
+      get: {
+        summary: 'Append-only team status history, newest first',
+        description: 'Query: limit (1-200, default 50), cursor (next_cursor from the previous page), agent_id.',
+        security: [{ BrainMapKey: [] }, { OperatorSession: [] }],
+        responses: {
+          '200': { description: 'records + next_cursor' },
+          '400': { description: 'invalid_pagination or invalid_agent_id' },
+          '401': { description: 'Missing or wrong x-brain-map-key and no operator session' },
+          '503': { description: 'BRAIN_MAP_SECRET not configured' },
+        },
+      },
+    },
     '/api/team/v1/status': {
       post: {
         summary: 'Append one team status record (schema_version 1, append-only)',

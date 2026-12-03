@@ -191,6 +191,10 @@
       "file": "src/app/api/survey/visualization/route.ts"
     },
     {
+      "path": "/api/team/v1/status",
+      "file": "src/app/api/team/v1/status/route.ts"
+    },
+    {
       "path": "/api/test-data/:dataset",
       "file": "src/app/api/test-data/[dataset]/route.ts"
     }

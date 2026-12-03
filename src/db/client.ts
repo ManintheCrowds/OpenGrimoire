@@ -16,7 +16,28 @@ let drizzleInstance: ReturnType<typeof drizzle<typeof schema>> | null = null;
 function ensureDataDir(dbPath: string) {
   const dir = path.dirname(dbPath);
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  }
+}
+
+/**
+ * Create a new database file as owner-only (0600) before SQLite opens it. SQLite gives the
+ * -wal and -shm files the same permissions as the main file. An existing file keeps its mode,
+ * so an operator's deliberate setup is not changed under them. No-op on Windows (no POSIX modes).
+ */
+function ensurePrivateDbFile(dbPath: string) {
+  if (process.platform === 'win32' || dbPath === ':memory:' || fs.existsSync(dbPath)) return;
+  let fd: number;
+  try {
+    fd = fs.openSync(dbPath, fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_RDWR, 0o600);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'EEXIST') return; // another process created it first
+    throw e;
+  }
+  try {
+    fs.fchmodSync(fd, 0o600);
+  } finally {
+    fs.closeSync(fd);
   }
 }
 
@@ -272,6 +293,7 @@ export function getSqlite(): Database.Database {
   }
   const dbPath = getDbPath();
   ensureDataDir(dbPath);
+  ensurePrivateDbFile(dbPath);
   const sqlite = new Database(dbPath);
   sqlite.pragma('foreign_keys = ON');
   sqlite.pragma('journal_mode = WAL');

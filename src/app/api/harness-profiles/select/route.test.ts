@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('server-only', () => ({}));
-vi.mock('next/headers', () => ({ cookies: mocks.cookies }));
+vi.mock('next/headers', () => ({ cookies: mocks.cookies, headers: async () => new Headers() }));
 vi.mock('@/lib/auth/session', () => ({
   OPENGRIMOIRE_SESSION_COOKIE: 'opengrimoire_session',
   verifyAdminSessionToken: mocks.verifyAdminSessionToken,

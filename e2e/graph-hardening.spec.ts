@@ -1,6 +1,10 @@
 import os from 'node:os';
 import { test, expect } from '@playwright/test';
-import { E2E_ALIGNMENT_CONTEXT_API_SECRET, E2E_BRAIN_MAP_SECRET } from './helpers/e2e-secrets';
+import {
+  E2E_ALIGNMENT_CONTEXT_API_SECRET,
+  E2E_BRAIN_MAP_SECRET,
+  E2E_DASHBOARD_READ_KEY,
+} from './helpers/e2e-secrets';
 
 /**
  * Graph and collector surface hardening, against the real dev server (no route mocks).
@@ -73,4 +77,54 @@ test('the server does not listen on a non-loopback address', async ({ baseURL })
     signal: AbortSignal.timeout(3000),
   });
   await expect(attempt).rejects.toThrow();
+});
+
+test.describe('dashboard read key (real server, middleware + handlers)', () => {
+  for (const path of ['/api/brain-map/graph', '/api/brain-map/meta']) {
+    test(`${path}: GET with the read key -> 200, private`, async ({ request }) => {
+      const res = await request.get(path, { headers: { 'x-dashboard-read-key': E2E_DASHBOARD_READ_KEY } });
+      expect(res.status()).toBe(200);
+      expect(res.headers()['cache-control']).toMatch(/^private/);
+    });
+
+    test(`${path}: wrong read key -> 401 even with the brain-map key`, async ({ request }) => {
+      const res = await request.get(path, {
+        headers: { 'x-dashboard-read-key': WRONG, 'x-brain-map-key': E2E_BRAIN_MAP_SECRET },
+      });
+      expect(res.status()).toBe(401);
+      expect(await res.text()).not.toContain(WRONG);
+    });
+  }
+
+  test('meta never returns an absolute path', async ({ request }) => {
+    const res = await request.get('/api/brain-map/meta', {
+      headers: { 'x-dashboard-read-key': E2E_DASHBOARD_READ_KEY },
+    });
+    const text = await res.text();
+    expect(text).not.toContain(process.cwd());
+    expect(text).not.toMatch(/"\/(home|Users|root|workspace)\//);
+  });
+
+  test('read key on writes, alignment and admin routes -> 403', async ({ request }) => {
+    const h = { 'x-dashboard-read-key': E2E_DASHBOARD_READ_KEY };
+    const cases: Array<[string, string]> = [
+      ['POST', '/api/alignment-context'],
+      ['GET', '/api/alignment-context'],
+      ['POST', '/api/harness-profiles/select'],
+      ['POST', '/api/survey'],
+      ['POST', '/api/auth/login'],
+      ['GET', '/api/admin/activity'],
+      ['PUT', '/api/admin/brain-map/sources'],
+      ['POST', '/api/brain-map/graph'],
+    ];
+    for (const [method, path] of cases) {
+      const res = await request.fetch(path, {
+        method,
+        headers: { ...h, 'x-alignment-context-key': E2E_ALIGNMENT_CONTEXT_API_SECRET },
+        data: method === 'GET' ? undefined : {},
+      });
+      expect(res.status(), `${method} ${path}`).toBe(403);
+      expect(await res.text()).not.toContain(E2E_DASHBOARD_READ_KEY);
+    }
+  });
 });

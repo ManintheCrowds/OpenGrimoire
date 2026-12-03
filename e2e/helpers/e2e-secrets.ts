@@ -16,6 +16,7 @@ export const E2E_DEFAULT_WEB_ENV = {
   OPENGRIMOIRE_ADMIN_PASSWORD: 'e2e-test-password',
   OPERATOR_PROBE_INGEST_SECRET: 'e2e-operator-probe-ingest-secret',
   OPERATOR_PROBE_ADMIN_SECRET: 'e2e-operator-probe-admin-secret',
+  OPENGRIMOIRE_DASHBOARD_READ_KEY: 'e2e-dashboard-read-key',
 } as const;
 
 /** Operator login password for E2E (matches webServer default). */
@@ -38,6 +39,10 @@ export const E2E_OPERATOR_PROBE_INGEST_SECRET =
 export const E2E_OPERATOR_PROBE_ADMIN_SECRET =
   process.env.OPERATOR_PROBE_ADMIN_SECRET ?? E2E_DEFAULT_WEB_ENV.OPERATOR_PROBE_ADMIN_SECRET;
 
+/** Header value for x-dashboard-read-key in E2E (GET brain-map graph/meta only). */
+export const E2E_DASHBOARD_READ_KEY =
+  process.env.OPENGRIMOIRE_DASHBOARD_READ_KEY ?? E2E_DEFAULT_WEB_ENV.OPENGRIMOIRE_DASHBOARD_READ_KEY;
+
 /** Env object for `playwright.config.ts` `webServer.env` (CI overrides via `process.env`). */
 export function buildPlaywrightWebServerEnv(): Record<string, string> {
   const env: Record<string, string> = {};
@@ -58,5 +63,7 @@ export function buildPlaywrightWebServerEnv(): Record<string, string> {
     process.env.OPERATOR_PROBE_INGEST_SECRET ?? E2E_DEFAULT_WEB_ENV.OPERATOR_PROBE_INGEST_SECRET;
   env.OPERATOR_PROBE_ADMIN_SECRET =
     process.env.OPERATOR_PROBE_ADMIN_SECRET ?? E2E_DEFAULT_WEB_ENV.OPERATOR_PROBE_ADMIN_SECRET;
+  env.OPENGRIMOIRE_DASHBOARD_READ_KEY =
+    process.env.OPENGRIMOIRE_DASHBOARD_READ_KEY ?? E2E_DEFAULT_WEB_ENV.OPENGRIMOIRE_DASHBOARD_READ_KEY;
   return env;
 }

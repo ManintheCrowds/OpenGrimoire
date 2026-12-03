@@ -297,13 +297,13 @@ const CAPABILITIES = {
       path: '/api/brain-map/graph',
       methods: ['GET'],
       auth:
-        'BRAIN_MAP_SECRET required (503 when unset): x-brain-map-key matching secret or OpenGrimoire operator session cookie',
+        'BRAIN_MAP_SECRET required (503 when unset): x-brain-map-key matching secret, OpenGrimoire operator session cookie, or x-dashboard-read-key matching OPENGRIMOIRE_DASHBOARD_READ_KEY (GET only)',
     },
     {
       path: '/api/brain-map/meta',
       methods: ['GET'],
       auth:
-        'When BRAIN_MAP_SECRET set: x-brain-map-key matching secret or OpenGrimoire operator session cookie',
+        'BRAIN_MAP_SECRET required (503 when unset): x-brain-map-key matching secret, OpenGrimoire operator session cookie, or x-dashboard-read-key matching OPENGRIMOIRE_DASHBOARD_READ_KEY (GET only). Returns file names and counts, never absolute paths',
     },
     {
       path: '/api/admin/brain-map/sources',

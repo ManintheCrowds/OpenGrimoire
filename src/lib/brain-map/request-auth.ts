@@ -4,6 +4,11 @@ import {
   OPENGRIMOIRE_SESSION_COOKIE,
   verifyAdminSessionToken,
 } from '@/lib/auth/session';
+import {
+  checkDashboardReadKey,
+  dashboardReadKeyForbiddenResponse,
+  hasDashboardReadKeyHeader,
+} from '@/lib/auth/dashboard-read-key';
 import { timingSafeEqualString } from '@/lib/crypto/timing-safe-compare';
 import { logAccessDenied } from '@/lib/observability/access-denial-log';
 
@@ -19,6 +24,11 @@ type BrainMapAuthorizationResult =
  * configured, a request needs either the `x-brain-map-key` header (constant-time compare) or a
  * valid operator session cookie, which is how the same-origin browser UI authenticates. The key is
  * read from the header only, never from the URL or query string, and is never echoed or logged.
+ *
+ * Dashboard read key: a request carrying `x-dashboard-read-key` is judged on that key alone. It
+ * must be a GET (403 otherwise) and match `OPENGRIMOIRE_DASHBOARD_READ_KEY` (401 otherwise). The
+ * operator session and `x-brain-map-key` are not consulted for it, so neither can rescue a wrong
+ * read key and the read key never stands in for a session.
  */
 export async function authorizeBrainMapRequest(
   request: Request,
@@ -32,6 +42,25 @@ export async function authorizeBrainMapRequest(
         { error: 'Brain map is disabled: BRAIN_MAP_SECRET is not configured' },
         { status: 503 },
       ),
+    };
+  }
+
+  if (hasDashboardReadKeyHeader(request)) {
+    if (request.method !== 'GET') {
+      logAccessDenied({ request, gate: 'brain_map', reason: 'read_key_forbidden', status: 403 });
+      return { ok: false, response: dashboardReadKeyForbiddenResponse() };
+    }
+    const readKey = checkDashboardReadKey(request);
+    if (readKey === 'valid') return { ok: true };
+    logAccessDenied({
+      request,
+      gate: 'brain_map',
+      reason: readKey === 'unconfigured' ? 'misconfigured' : 'invalid_secret',
+      status: 401,
+    });
+    return {
+      ok: false,
+      response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),
     };
   }
 

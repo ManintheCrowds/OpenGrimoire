@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireOpenGrimoireAdminRoute } from '@/lib/alignment-context/admin-auth';
+import { refuseDashboardReadKey } from '@/lib/auth/dashboard-read-key';
 import { timingSafeEqualString } from '@/lib/crypto/timing-safe-compare';
 import { logAccessDenied } from '@/lib/observability/access-denial-log';
 
@@ -19,6 +20,9 @@ export type AlignmentContextGateResult =
  * The key is header-only, never read from the URL, and never echoed or logged.
  */
 export function checkAlignmentContextApiGate(request: Request): AlignmentContextGateResult {
+  const readKeyRefusal = refuseDashboardReadKey(request, 'alignment_context');
+  if (readKeyRefusal) return readKeyRefusal;
+
   const secret = (process.env.ALIGNMENT_CONTEXT_API_SECRET ?? '').trim();
 
   if (!secret) {
@@ -61,6 +65,8 @@ export function checkAlignmentContextApiGate(request: Request): AlignmentContext
  * Study / export APIs: allow operator session (browser) **or** alignment shared-secret (agents).
  */
 export async function checkAlignmentOrAdminSession(request: Request): Promise<AlignmentContextGateResult> {
+  const readKeyRefusal = refuseDashboardReadKey(request, 'alignment_context');
+  if (readKeyRefusal) return readKeyRefusal;
   const admin = await requireOpenGrimoireAdminRoute();
   if (admin.ok) {
     return { ok: true };

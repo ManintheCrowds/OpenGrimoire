@@ -3,6 +3,7 @@ import 'server-only';
 import { NextResponse } from 'next/server';
 import { requireOpenGrimoireAdminRoute } from '@/lib/alignment-context/admin-auth';
 import { timingSafeEqualString } from '@/lib/crypto/timing-safe-compare';
+import { refuseDashboardReadKey } from '@/lib/auth/dashboard-read-key';
 import { logAccessDenied } from '@/lib/observability/access-denial-log';
 
 /** Header for machine access to operator-probe admin list/detail/delete when `OPERATOR_PROBE_ADMIN_SECRET` is set. */
@@ -18,6 +19,9 @@ export type OperatorProbeAdminAuthResult =
  * Never accepts `x-alignment-context-key`. When the admin secret is unset, session only (unchanged).
  */
 export async function requireOperatorProbeAdminRoute(request: Request): Promise<OperatorProbeAdminAuthResult> {
+  const readKeyRefusal = refuseDashboardReadKey(request, 'operator_observability_admin');
+  if (readKeyRefusal) return readKeyRefusal;
+
   const admin = await requireOpenGrimoireAdminRoute();
   if (admin.ok) {
     return { ok: true, via: 'session' };

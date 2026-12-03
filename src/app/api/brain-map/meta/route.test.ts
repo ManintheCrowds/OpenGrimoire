@@ -12,6 +12,7 @@ const dependencyMocks = vi.hoisted(() => ({
 
 vi.mock('next/headers', () => ({
   cookies: dependencyMocks.cookies,
+  headers: async () => new Headers(),
 }));
 
 vi.mock('fs/promises', () => ({

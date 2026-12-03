@@ -12,9 +12,12 @@ SQLite has no row-level security; **authorization is enforced in Route Handlers*
 **`BRAIN_MAP_SECRET`** is required in every environment: with it unset the route answers **503** and serves nothing (fail closed). With it set, the route allows access if **either**:
 
 1. **`x-brain-map-key`** matches `BRAIN_MAP_SECRET` (timing-safe compare), or  
-2. The request carries a valid **OpenGrimoire operator session** cookie (`opengrimoire_session` after `POST /api/auth/login`).
+2. The request carries a valid **OpenGrimoire operator session** cookie (`opengrimoire_session` after `POST /api/auth/login`), or
+3. **`x-dashboard-read-key`** matches the optional **`OPENGRIMOIRE_DASHBOARD_READ_KEY`** on a **GET** (graph and `/meta` only).
 
-Anything else gets **401**. The key is read from the header only, never from a URL or query string. The in-app brain map uses a same-origin `fetch` that carries the session cookie, so logged-in operators receive the graph without putting the server secret in the bundle.
+Anything else gets **401**.
+
+**Dashboard read key scope:** the read key is a least-privilege credential for a read-only dashboard. When a request carries `x-dashboard-read-key`, only that key is judged: a wrong value is 401 even with a valid session or `x-brain-map-key`. The middleware ([`src/middleware.ts`](../../src/middleware.ts)) answers **403** to the header on every other method and route (writes, alignment, admin, pages), and the request-bearing gates plus the operator-session helper refuse it again in the handler. It never counts as an operator session. Keep it in the box env or a vault; never in a URL, chat or PR. `/api/brain-map/meta` returns file names and counts, never absolute paths, with `Cache-Control: private, no-store`. The key is read from the header only, never from a URL or query string. The in-app brain map uses a same-origin `fetch` that carries the session cookie, so logged-in operators receive the graph without putting the server secret in the bundle.
 
 **Static bypass:** Files may still exist under `public/` for the server route to read, but **direct** requests to `/brain-map-graph.json`, `/brain-map-graph.local.json`, renamed backups of those files (e.g. `.bak`, `.pre_e2e_backup`), and **percent-encoded variants** of those paths are **blocked** (404) by [`src/middleware.ts`](../../src/middleware.ts) after pathname normalize. Clients must use `GET /api/brain-map/graph` with your chosen auth posture. Middleware is a compensating denylist while those files remain on the static root — relocation off `public/` is the durable control. With `src/app`, middleware **must** live under `src/` — a root-level `middleware.ts` is ignored by Next.js. Do not leave vault-inclusive graph copies under `public/` with alternate extensions.
 

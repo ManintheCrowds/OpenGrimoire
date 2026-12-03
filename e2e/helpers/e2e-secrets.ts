@@ -10,6 +10,7 @@
 
 export const E2E_DEFAULT_WEB_ENV = {
   ALIGNMENT_CONTEXT_API_SECRET: 'e2e-playwright-alignment-secret',
+  BRAIN_MAP_SECRET: 'e2e-playwright-brain-map-secret',
   SURVEY_POST_BOOTSTRAP_SECRET: 'e2e-survey-post-bootstrap-secret',
   OPENGRIMOIRE_SESSION_SECRET: 'e2e-opengrimoire-session-secret',
   OPENGRIMOIRE_ADMIN_PASSWORD: 'e2e-test-password',
@@ -25,6 +26,9 @@ export function e2eOpenGrimoireAdminPassword(): string {
 /** Alignment header value for API requests in E2E (matches webServer default). */
 export const E2E_ALIGNMENT_CONTEXT_API_SECRET =
   process.env.ALIGNMENT_CONTEXT_API_SECRET ?? E2E_DEFAULT_WEB_ENV.ALIGNMENT_CONTEXT_API_SECRET;
+
+/** Header value for GET /api/brain-map/* in E2E (matches webServer default). */
+export const E2E_BRAIN_MAP_SECRET = process.env.BRAIN_MAP_SECRET ?? E2E_DEFAULT_WEB_ENV.BRAIN_MAP_SECRET;
 
 /** Header value for POST /api/operator-probes/ingest in E2E (matches webServer default). */
 export const E2E_OPERATOR_PROBE_INGEST_SECRET =
@@ -43,6 +47,7 @@ export function buildPlaywrightWebServerEnv(): Record<string, string> {
   }
   env.ALIGNMENT_CONTEXT_API_SECRET =
     process.env.ALIGNMENT_CONTEXT_API_SECRET ?? E2E_DEFAULT_WEB_ENV.ALIGNMENT_CONTEXT_API_SECRET;
+  env.BRAIN_MAP_SECRET = process.env.BRAIN_MAP_SECRET ?? E2E_DEFAULT_WEB_ENV.BRAIN_MAP_SECRET;
   env.SURVEY_POST_BOOTSTRAP_SECRET =
     process.env.SURVEY_POST_BOOTSTRAP_SECRET ?? E2E_DEFAULT_WEB_ENV.SURVEY_POST_BOOTSTRAP_SECRET;
   env.OPENGRIMOIRE_SESSION_SECRET =

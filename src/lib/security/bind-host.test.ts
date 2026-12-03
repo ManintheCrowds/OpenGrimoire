@@ -89,7 +89,7 @@ describe('scripts/serve.mjs standalone launch (real sockets, loopback only)', ()
     spawnSync(process.execPath, [serve, 'standalone'], {
       cwd: dir,
       encoding: 'utf8',
-      env: { PATH: process.env.PATH ?? '', ...env },
+      env: Object.assign({} as NodeJS.ProcessEnv, { PATH: process.env.PATH ?? '' }, env),
     });
 
   it('binds 127.0.0.1 by default, even when HOSTNAME is set to 0.0.0.0', () => {

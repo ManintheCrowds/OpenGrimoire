@@ -10,11 +10,13 @@
 
 export const E2E_DEFAULT_WEB_ENV = {
   ALIGNMENT_CONTEXT_API_SECRET: 'e2e-playwright-alignment-secret',
+  BRAIN_MAP_SECRET: 'e2e-playwright-brain-map-secret',
   SURVEY_POST_BOOTSTRAP_SECRET: 'e2e-survey-post-bootstrap-secret',
   OPENGRIMOIRE_SESSION_SECRET: 'e2e-opengrimoire-session-secret',
   OPENGRIMOIRE_ADMIN_PASSWORD: 'e2e-test-password',
   OPERATOR_PROBE_INGEST_SECRET: 'e2e-operator-probe-ingest-secret',
   OPERATOR_PROBE_ADMIN_SECRET: 'e2e-operator-probe-admin-secret',
+  OPENGRIMOIRE_DASHBOARD_READ_KEY: 'e2e-dashboard-read-key',
 } as const;
 
 /** Operator login password for E2E (matches webServer default). */
@@ -26,6 +28,9 @@ export function e2eOpenGrimoireAdminPassword(): string {
 export const E2E_ALIGNMENT_CONTEXT_API_SECRET =
   process.env.ALIGNMENT_CONTEXT_API_SECRET ?? E2E_DEFAULT_WEB_ENV.ALIGNMENT_CONTEXT_API_SECRET;
 
+/** Header value for GET /api/brain-map/* in E2E (matches webServer default). */
+export const E2E_BRAIN_MAP_SECRET = process.env.BRAIN_MAP_SECRET ?? E2E_DEFAULT_WEB_ENV.BRAIN_MAP_SECRET;
+
 /** Header value for POST /api/operator-probes/ingest in E2E (matches webServer default). */
 export const E2E_OPERATOR_PROBE_INGEST_SECRET =
   process.env.OPERATOR_PROBE_INGEST_SECRET ?? E2E_DEFAULT_WEB_ENV.OPERATOR_PROBE_INGEST_SECRET;
@@ -33,6 +38,10 @@ export const E2E_OPERATOR_PROBE_INGEST_SECRET =
 /** Header value for GET/DELETE `/api/admin/operator-probes`… in E2E when `OPERATOR_PROBE_ADMIN_SECRET` is set. */
 export const E2E_OPERATOR_PROBE_ADMIN_SECRET =
   process.env.OPERATOR_PROBE_ADMIN_SECRET ?? E2E_DEFAULT_WEB_ENV.OPERATOR_PROBE_ADMIN_SECRET;
+
+/** Header value for x-dashboard-read-key in E2E (GET brain-map graph/meta only). */
+export const E2E_DASHBOARD_READ_KEY =
+  process.env.OPENGRIMOIRE_DASHBOARD_READ_KEY ?? E2E_DEFAULT_WEB_ENV.OPENGRIMOIRE_DASHBOARD_READ_KEY;
 
 /** Env object for `playwright.config.ts` `webServer.env` (CI overrides via `process.env`). */
 export function buildPlaywrightWebServerEnv(): Record<string, string> {
@@ -43,7 +52,7 @@ export function buildPlaywrightWebServerEnv(): Record<string, string> {
   }
   env.ALIGNMENT_CONTEXT_API_SECRET =
     process.env.ALIGNMENT_CONTEXT_API_SECRET ?? E2E_DEFAULT_WEB_ENV.ALIGNMENT_CONTEXT_API_SECRET;
-  env.ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL = 'true';
+  env.BRAIN_MAP_SECRET = process.env.BRAIN_MAP_SECRET ?? E2E_DEFAULT_WEB_ENV.BRAIN_MAP_SECRET;
   env.SURVEY_POST_BOOTSTRAP_SECRET =
     process.env.SURVEY_POST_BOOTSTRAP_SECRET ?? E2E_DEFAULT_WEB_ENV.SURVEY_POST_BOOTSTRAP_SECRET;
   env.OPENGRIMOIRE_SESSION_SECRET =
@@ -54,5 +63,7 @@ export function buildPlaywrightWebServerEnv(): Record<string, string> {
     process.env.OPERATOR_PROBE_INGEST_SECRET ?? E2E_DEFAULT_WEB_ENV.OPERATOR_PROBE_INGEST_SECRET;
   env.OPERATOR_PROBE_ADMIN_SECRET =
     process.env.OPERATOR_PROBE_ADMIN_SECRET ?? E2E_DEFAULT_WEB_ENV.OPERATOR_PROBE_ADMIN_SECRET;
+  env.OPENGRIMOIRE_DASHBOARD_READ_KEY =
+    process.env.OPENGRIMOIRE_DASHBOARD_READ_KEY ?? E2E_DEFAULT_WEB_ENV.OPENGRIMOIRE_DASHBOARD_READ_KEY;
   return env;
 }

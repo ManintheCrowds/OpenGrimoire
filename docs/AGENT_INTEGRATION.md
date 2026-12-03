@@ -61,7 +61,7 @@ The Next.js app **does not** compact, summarize, or prune **agent or IDE chat tr
 | Alignment secret | Set **`ALIGNMENT_CONTEXT_API_SECRET`**; send header **`x-alignment-context-key`** on each public alignment request when enforced |
 | Clarification secret (optional) | Set **`CLARIFICATION_QUEUE_API_SECRET`**; send **`x-clarification-queue-key`** on `/api/clarification-requests` only. **When unset**, clarification uses the **same** secret and header as alignment (one key gates both surfaces). Split keys to limit blast radius if alignment automation and clarification automation are owned by different systems. |
 | Survey read escape hatch | **`ALIGNMENT_CONTEXT_KEY_ALLOWS_SURVEY_READ=true`** lets **`x-alignment-context-key`** satisfy the production gate for **`GET /api/survey/visualization`** and **`GET /api/survey/approved-qualities`** (PII). **Default off.** Prefer **`SURVEY_VISUALIZATION_API_SECRET`** + **`x-survey-visualization-key`** for read-only survey data so a leaked alignment key does not automatically imply survey PII access. **Operators:** checklist + blast-radius order in [admin/SURVEY_READ_GATING_RUNBOOK.md](./admin/SURVEY_READ_GATING_RUNBOOK.md). |
-| Brain map | **`GET /api/brain-map/graph`** only (not bare `/brain-map-graph.json`); when **`BRAIN_MAP_SECRET`** is set: **`x-brain-map-key`** matching the secret **or** operator session cookie (same-origin UI sends **`credentials: 'include'`**) |
+| Brain map | **`GET /api/brain-map/graph`** only (not bare `/brain-map-graph.json`); **`BRAIN_MAP_SECRET`** is required (503 when unset, in every environment): **`x-brain-map-key`** matching the secret **or** operator session cookie (same-origin UI sends its cookie; the key is never sent from the browser). The key is header-only; a query-string key is ignored |
 | Operator observability (probe runs) | **`POST /api/operator-probes/ingest`** — operator session **`credentials: 'include'`** **or** **`OPERATOR_PROBE_INGEST_SECRET`** + header **`x-operator-probe-ingest-key`**. **`GET`** list / **`GET`** detail / **`DELETE`** via **`/api/admin/operator-probes`** — operator session **or**, when **`OPERATOR_PROBE_ADMIN_SECRET`** is set, **`x-operator-probe-admin-key`** (same value as env; **do not** reuse **`ALIGNMENT_CONTEXT_API_SECRET`**). UI **`/admin/observability`**. `target_host` must be on the server allowlist (see contract). |
 | Admin / operator | **`POST /api/auth/login`** with password; session cookie (**`OPENGRIMOIRE_SESSION_SECRET`**, **`OPENGRIMOIRE_ADMIN_PASSWORD`** or hash) — see [OPENGRIMOIRE_ADMIN_ROLE.md](./admin/OPENGRIMOIRE_ADMIN_ROLE.md) |
 | Survey reads (PII) in production | **`GET /api/survey/visualization`**, **`GET /api/survey/approved-qualities`** require admin session, alignment header, **`SURVEY_VISUALIZATION_API_SECRET`** + **`x-survey-visualization-key`**, or **`SURVEY_VISUALIZATION_ALLOW_PUBLIC=true`** when **`NODE_ENV=production`**. If **`NODE_ENV`** is not **`production`**, the read gate is **not** enforced (open). **Staging with real data:** use **`NODE_ENV=production`** for production semantics. Details: [ARCHITECTURE_REST_CONTRACT.md](./ARCHITECTURE_REST_CONTRACT.md) § Survey read endpoints; [admin/SURVEY_READ_GATING_RUNBOOK.md](./admin/SURVEY_READ_GATING_RUNBOOK.md) § NODE_ENV and staging. **CI / local prod matrix:** `npm run verify:survey-read-prod` ([`scripts/survey-read-gate-prod-smoke.mjs`](../scripts/survey-read-gate-prod-smoke.mjs)); workflow [`.github/workflows/survey-visualization-prod-smoke.yml`](../.github/workflows/survey-visualization-prod-smoke.yml). |
@@ -93,7 +93,8 @@ When multiple local services run from the same workspace, prefer resolving OpenG
 |--------|------|
 | `x-alignment-context-key` | Must match `ALIGNMENT_CONTEXT_API_SECRET` when that env var is set (public alignment API and, unless `CLARIFICATION_QUEUE_API_SECRET` is set, clarification queue API). |
 | `x-clarification-queue-key` | When `CLARIFICATION_QUEUE_API_SECRET` is set: must match for `/api/clarification-requests` and `/api/clarification-requests/:id` (public routes only). |
-| `x-brain-map-key` | When `BRAIN_MAP_SECRET` is set: must match for programmatic access, unless the request uses a valid operator session cookie instead (`GET /api/brain-map/graph`). |
+| `x-brain-map-key` | `BRAIN_MAP_SECRET` must be set (503 otherwise). The header must match for programmatic access, unless the request uses a valid operator session cookie instead (`GET /api/brain-map/graph`, `GET /api/brain-map/meta`). |
+| `x-dashboard-read-key` | Optional. Must match `OPENGRIMOIRE_DASHBOARD_READ_KEY` (unset = never accepted). Accepted **only** on **`GET /api/brain-map/graph`** and **`GET /api/brain-map/meta`**. Any other method or route that receives this header answers **403** (writes, alignment, admin, pages), even alongside a valid session or other key. A wrong value on the read routes is **401**; a session or `x-brain-map-key` does not rescue it. It never counts as an operator session. Header only. |
 | `x-operator-probe-ingest-key` | When `OPERATOR_PROBE_INGEST_SECRET` is set: must match for **`POST /api/operator-probes/ingest`** without operator session cookie (CI/runner ingest). **Do not** reuse `ALIGNMENT_CONTEXT_API_SECRET` for this surface. |
 | `x-operator-probe-admin-key` | When `OPERATOR_PROBE_ADMIN_SECRET` is set: must match for **`GET`/`DELETE`** **`/api/admin/operator-probes`**… without operator session (harness list/delete). **Do not** reuse `ALIGNMENT_CONTEXT_API_SECRET` or the ingest secret for this surface. |
 | `x-survey-visualization-key` | When `SURVEY_VISUALIZATION_API_SECRET` is set: must match for **`GET /api/survey/visualization`** and **`GET /api/survey/approved-qualities`** in production when using the **dedicated read secret** path (preferred for automation vs widening alignment key blast radius). See [admin/SURVEY_READ_GATING_RUNBOOK.md](./admin/SURVEY_READ_GATING_RUNBOOK.md). |
@@ -121,11 +122,7 @@ curl -sS -X DELETE "$BASE/api/admin/operator-probes/$RUN_ID" -H "x-operator-prob
 
 ## Local development: alignment API
 
-Without `ALIGNMENT_CONTEXT_API_SECRET`, the server returns **503** unless you set:
-
-`ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL=true` (development only; never on public hosts).
-
-Alternatively, set a real `ALIGNMENT_CONTEXT_API_SECRET` and send it on each request.
+Without `ALIGNMENT_CONTEXT_API_SECRET`, the server returns **503** in every environment, and there is no insecure-local override (`ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL` is no longer read). Set `ALIGNMENT_CONTEXT_API_SECRET` in the server environment (from your vault or `.env.local`; never commit it) and send it as `x-alignment-context-key` on each request.
 
 ## Machine-readable surface
 
@@ -154,14 +151,14 @@ Replace `BASE` with your origin (e.g. `http://localhost:3001`). When a secret en
 curl -sS "$BASE/api/capabilities"
 ```
 
-**Brain map graph** (when `BRAIN_MAP_SECRET` is set — header **or** session cookie):
+**Brain map graph** (`BRAIN_MAP_SECRET` must be set on the server — header **or** session cookie):
 
 ```bash
 curl -sS -H "x-brain-map-key: $BRAIN_MAP_SECRET" "$BASE/api/brain-map/graph"
-# Logged-in browser: same-origin fetch with credentials: include (no header required).
+# Logged-in browser: same-origin fetch sends the session cookie (no header required).
 ```
 
-**List alignment context** (add header when `ALIGNMENT_CONTEXT_API_SECRET` is set; on local dev without a secret you may need `ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL=true` per section above):
+**List alignment context** (send the `x-alignment-context-key` header; the server needs `ALIGNMENT_CONTEXT_API_SECRET` set):
 
 ```bash
 curl -sS -H "x-alignment-context-key: $ALIGNMENT_CONTEXT_API_SECRET" \

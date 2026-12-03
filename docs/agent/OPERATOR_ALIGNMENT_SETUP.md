@@ -32,7 +32,7 @@ Optional dedicated secret for clarification only: `CLARIFICATION_QUEUE_API_SECRE
 Local dev default port is **3001** (`npm run dev`).
 
 ```bash
-# Dev with ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL=true: list
+# Without ALIGNMENT_CONTEXT_API_SECRET set on the server this returns 503. Without the header: 401.
 curl -sS "http://localhost:3001/api/alignment-context?limit=5"
 
 # With secret:

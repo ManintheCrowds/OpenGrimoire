@@ -192,6 +192,33 @@ function runBootstrap(sqlite: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_operator_probe_runs_created_at ON operator_probe_runs(created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_operator_probe_runs_expires_at ON operator_probe_runs(expires_at);
     CREATE INDEX IF NOT EXISTS idx_operator_probe_runs_target_host ON operator_probe_runs(target_host);
+
+    -- Team status (schema_version 1): append-only. The triggers make UPDATE and DELETE fail at
+    -- the storage layer, so no code path can rewrite or drop history. Current state per agent is
+    -- the row with the highest seq for that agent_id.
+    CREATE TABLE IF NOT EXISTS team_status_records (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      id TEXT NOT NULL UNIQUE,
+      schema_version INTEGER NOT NULL,
+      agent_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      topic TEXT,
+      task TEXT,
+      state TEXT,
+      blocker TEXT,
+      waiting_flag INTEGER,
+      waiting_ask TEXT,
+      last_activity_at TEXT,
+      source TEXT NOT NULL,
+      received_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_team_status_records_agent_seq ON team_status_records(agent_id, seq DESC);
+    CREATE TRIGGER IF NOT EXISTS team_status_records_no_update
+      BEFORE UPDATE ON team_status_records
+      BEGIN SELECT RAISE(ABORT, 'team_status_records is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS team_status_records_no_delete
+      BEFORE DELETE ON team_status_records
+      BEGIN SELECT RAISE(ABORT, 'team_status_records is append-only'); END;
   `);
 
   const hasHarnessProfileColumn = sqlite

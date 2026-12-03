@@ -3,10 +3,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
+const mocks = vi.hoisted(() => ({ cookies: vi.fn(), verifyAdminSessionToken: vi.fn() }));
+
 vi.mock('server-only', () => ({}));
+vi.mock('next/headers', () => ({ cookies: mocks.cookies }));
+vi.mock('@/lib/auth/session', () => ({
+  OPENGRIMOIRE_SESSION_COOKIE: 'opengrimoire_session',
+  verifyAdminSessionToken: mocks.verifyAdminSessionToken,
+}));
 
 // Placeholder values only.
 const WRITE_KEY = 'placeholder-alignment-key';
+const READ_KEY = 'placeholder-read-key';
+const SESSION = { sub: 'operator-placeholder' };
 const URL = 'http://localhost/api/team/v1/status';
 const ORIGINAL_DB_PATH = process.env.OPENGRIMOIRE_DB_PATH;
 let tempDir: string;
@@ -33,6 +42,9 @@ describe('POST /api/team/v1/status', () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'opengrimoire-team-route-'));
     process.env.OPENGRIMOIRE_DB_PATH = path.join(tempDir, 'opengrimoire.sqlite');
     vi.stubEnv('ALIGNMENT_CONTEXT_API_SECRET', WRITE_KEY);
+    vi.stubEnv('BRAIN_MAP_SECRET', READ_KEY);
+    mocks.cookies.mockResolvedValue({ get: () => ({ value: 'placeholder-operator-session' }) });
+    mocks.verifyAdminSessionToken.mockResolvedValue(SESSION);
     infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
   });
 
@@ -57,9 +69,35 @@ describe('POST /api/team/v1/status', () => {
   });
 
   it('rejects the brain-map read key on the write route', async () => {
-    vi.stubEnv('BRAIN_MAP_SECRET', 'placeholder-read-key');
     const { POST } = await loadRoute();
-    expect((await POST(post(base, { 'x-brain-map-key': 'placeholder-read-key' }))).status).toBe(401);
+    expect((await POST(post(base, { 'x-brain-map-key': READ_KEY }))).status).toBe(401);
+  });
+
+  async function historyCount() {
+    const { listTeamStatusHistory } = await import('@/lib/storage/repositories/team-status');
+    return listTeamStatusHistory({ limit: 10, before: null, agentId: null }).records.length;
+  }
+
+  it('rejects a valid operator session with no write key and appends nothing', async () => {
+    const { POST } = await loadRoute();
+    const res = await POST(post(base, {}));
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'Unauthorized' });
+    expect(await historyCount()).toBe(0);
+  });
+
+  it('rejects a valid operator session plus a wrong write key', async () => {
+    const { POST } = await loadRoute();
+    const res = await POST(post(base, { 'x-alignment-context-key': 'placeholder-wrong' }));
+    expect(res.status).toBe(401);
+    expect(await historyCount()).toBe(0);
+  });
+
+  it('rejects a valid operator session plus the brain-map read key', async () => {
+    const { POST } = await loadRoute();
+    const res = await POST(post(base, { 'x-brain-map-key': READ_KEY }));
+    expect(res.status).toBe(401);
+    expect(await historyCount()).toBe(0);
   });
 
   it('appends a record and sets source server-side', async () => {

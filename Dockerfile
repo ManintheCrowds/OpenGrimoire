@@ -41,6 +41,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 # Loopback-by-default launcher (see scripts/lib/bind-host.mjs).
 COPY --from=builder --chown=nextjs:nodejs /app/scripts/serve.mjs ./scripts/serve.mjs
 COPY --from=builder --chown=nextjs:nodejs /app/scripts/lib/bind-host.mjs ./scripts/lib/bind-host.mjs
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/lib/bound-address.mjs ./scripts/lib/bound-address.mjs
 
 USER nextjs
 

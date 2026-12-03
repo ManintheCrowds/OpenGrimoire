@@ -49,23 +49,57 @@ export function resolveBindHost({ requestedHost, env = process.env } = {}) {
 }
 
 /**
- * Pulls `-H x`, `--hostname x`, `-H=x`, `--hostname=x` out of a CLI arg list.
+ * Pulls the host out of a CLI arg list. Recognised forms: `-H x`, `-Hx`, `-H=x`,
+ * `--hostname x` and `--hostname=x`.
+ *
+ * Fails closed: any other argument that starts with `-H` or `--host` (for example
+ * `--hostname0.0.0.0` or `--host=0.0.0.0`), a host flag with no value, or more than one host flag
+ * is an error, so no host value can slip through to Next in `rest`.
+ *
  * @param {string[]} args
- * @returns {{ requestedHost: string | undefined; rest: string[] }}
+ * @returns {{ requestedHost: string | undefined; rest: string[]; error?: string }}
  */
 export function extractHostArg(args) {
   const rest = [];
-  let requestedHost;
+  const hosts = [];
   for (let i = 0; i < args.length; i += 1) {
-    const a = args[i];
+    const a = String(args[i]);
     if (a === '-H' || a === '--hostname') {
-      requestedHost = args[i + 1];
+      const value = args[i + 1];
+      if (value === undefined || String(value).startsWith('-')) {
+        return { requestedHost: undefined, rest: [], error: `${a} needs a value` };
+      }
+      hosts.push(String(value));
       i += 1;
     } else if (a.startsWith('--hostname=') || a.startsWith('-H=')) {
-      requestedHost = a.slice(a.indexOf('=') + 1);
+      hosts.push(a.slice(a.indexOf('=') + 1));
+    } else if (a.startsWith('-H') && a.length > 2) {
+      hosts.push(a.slice(2));
+    } else if (a.startsWith('--host')) {
+      return {
+        requestedHost: undefined,
+        rest: [],
+        error: `Unrecognised host argument "${a}". Use -H <host> or --hostname=<host>.`,
+      };
     } else {
       rest.push(a);
     }
   }
-  return { requestedHost, rest };
+  if (hosts.length > 1) {
+    return { requestedHost: undefined, rest: [], error: 'More than one host argument given; pass -H once.' };
+  }
+  if (hosts.length === 1 && !hosts[0].trim()) {
+    return { requestedHost: undefined, rest: [], error: 'Empty host argument.' };
+  }
+  return { requestedHost: hosts[0], rest };
+}
+
+/**
+ * Last line of defence after argument parsing: any leftover argument that still looks like a host
+ * flag means the parser missed a form, so refuse rather than let Next pick it up.
+ * @param {string[]} rest
+ * @returns {string | null} the offending argument, or null
+ */
+export function findLeftoverHostArg(rest) {
+  return rest.find((a) => /^(-H|--host)/.test(String(a))) ?? null;
 }

@@ -219,6 +219,12 @@ function runBootstrap(sqlite: Database.Database) {
     CREATE TRIGGER IF NOT EXISTS team_status_records_no_delete
       BEFORE DELETE ON team_status_records
       BEGIN SELECT RAISE(ABORT, 'team_status_records is append-only'); END;
+    -- REPLACE / INSERT OR REPLACE resolve a conflict by deleting the old row, which does not fire
+    -- the DELETE trigger unless recursive_triggers is on. Refuse any insert that would collide.
+    CREATE TRIGGER IF NOT EXISTS team_status_records_no_replace
+      BEFORE INSERT ON team_status_records
+      WHEN EXISTS (SELECT 1 FROM team_status_records WHERE id = NEW.id OR seq = NEW.seq)
+      BEGIN SELECT RAISE(ABORT, 'team_status_records is append-only'); END;
   `);
 
   const hasHarnessProfileColumn = sqlite

@@ -76,6 +76,44 @@ describe('team status repository', () => {
     expect(repo.listTeamStatusHistory({ limit: 10, before: null, agentId: null }).records).toHaveLength(1);
   });
 
+  it('is append-only against REPLACE: INSERT OR REPLACE and REPLACE INTO on an existing id or seq abort', async () => {
+    const { repo, getSqlite } = await load();
+    const first = repo.appendTeamStatusRecord(input('agent-alpha', 'task one'), 'manual');
+    repo.appendTeamStatusRecord(input('agent-beta', 'task two'), 'manual');
+    const sqlite = getSqlite();
+    const original = sqlite.prepare(`SELECT * FROM team_status_records WHERE id = ?`).get(first.id) as Record<
+      string,
+      unknown
+    >;
+    const cols = `id, schema_version, agent_id, name, topic, task, state, blocker, waiting_flag, waiting_ask, last_activity_at, source, received_at`;
+    const vals = `?, 1, 'agent-alpha', 'agent-alpha', 'topic-one', 'overwritten', 'done', NULL, 0, NULL, NULL, 'manual', '2026-12-03T00:00:00.000Z'`;
+    const newId = '00000000-0000-4000-8000-000000000001';
+
+    for (const verb of ['INSERT OR REPLACE INTO', 'REPLACE INTO']) {
+      // Same id (UNIQUE conflict).
+      expect(() => sqlite.prepare(`${verb} team_status_records (${cols}) VALUES (${vals})`).run(first.id)).toThrow(
+        /append-only/,
+      );
+      // Same seq (PRIMARY KEY conflict) under a fresh id.
+      expect(() =>
+        sqlite
+          .prepare(`${verb} team_status_records (seq, ${cols}) VALUES (?, ${vals})`)
+          .run(original.seq as number, newId),
+      ).toThrow(/append-only/);
+    }
+    // A plain duplicate insert also aborts before the constraint.
+    expect(() => sqlite.prepare(`INSERT INTO team_status_records (${cols}) VALUES (${vals})`).run(first.id)).toThrow(
+      /append-only/,
+    );
+
+    const after = sqlite.prepare(`SELECT * FROM team_status_records WHERE id = ?`).get(first.id);
+    expect(after).toEqual(original);
+    expect(repo.listTeamStatusHistory({ limit: 10, before: null, agentId: null }).records).toHaveLength(2);
+    // Ordinary appends still work after the refused writes.
+    repo.appendTeamStatusRecord(input('agent-alpha', 'task three'), 'manual');
+    expect(repo.listTeamStatusHistory({ limit: 10, before: null, agentId: null }).records).toHaveLength(3);
+  });
+
   it('paginates history newest first with an opaque cursor', async () => {
     const { repo } = await load();
     for (let i = 1; i <= 5; i += 1) repo.appendTeamStatusRecord(input('agent-alpha', `task ${i}`), 'manual');

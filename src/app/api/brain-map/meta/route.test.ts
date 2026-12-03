@@ -67,6 +67,23 @@ describe('GET /api/brain-map/meta', () => {
     expect(dependencyMocks.readBrainMapSourcesConfig).not.toHaveBeenCalled();
   });
 
+  it('refuses to serve (503) when no key is configured', async () => {
+    vi.stubEnv('BRAIN_MAP_SECRET', '');
+    const response = await GET(new Request('http://localhost/api/brain-map/meta'));
+
+    expect(response.status).toBe(503);
+    expect(dependencyMocks.readBrainMapSourcesConfig).not.toHaveBeenCalled();
+  });
+
+  it('ignores a key supplied in the query string', async () => {
+    const response = await GET(
+      new Request('http://localhost/api/brain-map/meta?x-brain-map-key=brain-map-secret'),
+    );
+
+    expect(response.status).toBe(401);
+    expect(dependencyMocks.readBrainMapSourcesConfig).not.toHaveBeenCalled();
+  });
+
   it('accepts the same secret header as the graph route', async () => {
     const response = await GET(
       new Request('http://localhost/api/brain-map/meta', {

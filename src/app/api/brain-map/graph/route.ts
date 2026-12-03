@@ -7,9 +7,10 @@ import { authorizeBrainMapRequest } from '@/lib/brain-map/request-auth';
 /**
  * Serves brain-map graph JSON. Prefers `public/brain-map-graph.local.json` when present
  * (vault + merged personal builds; gitignored by default), else `public/brain-map-graph.json`.
- * When BRAIN_MAP_SECRET is set: allow `x-brain-map-key` matching the secret, or a valid
- * OpenGrimoire operator session cookie (browser UI after login). Anonymous requests without
- * the header are rejected.
+ * Fail closed: 503 when BRAIN_MAP_SECRET is unset. When set, allow `x-brain-map-key` matching
+ * the secret, or a valid OpenGrimoire operator session cookie (browser UI after login). Anything
+ * else is a 401. The key is never read from the query string. Responses are `private` because
+ * they are authenticated.
  */
 export async function GET(request: Request) {
   const gate = await authorizeBrainMapRequest(request);
@@ -38,7 +39,7 @@ export async function GET(request: Request) {
         status: 304,
         headers: {
           ETag: etag,
-          'Cache-Control': 'public, max-age=0, must-revalidate',
+          'Cache-Control': 'private, max-age=0, must-revalidate',
         },
       });
     }
@@ -59,7 +60,7 @@ export async function GET(request: Request) {
       return NextResponse.json(chunked, {
         headers: {
           ETag: etag,
-          'Cache-Control': 'public, max-age=0, must-revalidate',
+          'Cache-Control': 'private, max-age=0, must-revalidate',
           'X-Graph-Fingerprint': fingerprint,
         },
       });
@@ -68,7 +69,7 @@ export async function GET(request: Request) {
     return NextResponse.json(graph, {
       headers: {
         ETag: etag,
-        'Cache-Control': 'public, max-age=0, must-revalidate',
+        'Cache-Control': 'private, max-age=0, must-revalidate',
         'X-Graph-Fingerprint': fingerprint,
       },
     });

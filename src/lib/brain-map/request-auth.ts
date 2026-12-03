@@ -11,24 +11,28 @@ type BrainMapAuthorizationResult =
   | { ok: true }
   | { ok: false; response: NextResponse };
 
+/**
+ * Gate for every brain-map route (`/api/brain-map/graph`, `/api/brain-map/meta`).
+ *
+ * Fails closed: with no `BRAIN_MAP_SECRET` configured (any NODE_ENV) the routes answer 503 and
+ * serve nothing, because the graph can expose private vault and state paths. With a secret
+ * configured, a request needs either the `x-brain-map-key` header (constant-time compare) or a
+ * valid operator session cookie, which is how the same-origin browser UI authenticates. The key is
+ * read from the header only, never from the URL or query string, and is never echoed or logged.
+ */
 export async function authorizeBrainMapRequest(
   request: Request,
 ): Promise<BrainMapAuthorizationResult> {
-  const secret = process.env.BRAIN_MAP_SECRET;
+  const secret = (process.env.BRAIN_MAP_SECRET ?? '').trim();
   if (!secret) {
-    // Fail closed in production: the graph can expose private vault/state paths, so a
-    // deployment that forgot BRAIN_MAP_SECRET must not serve it anonymously.
-    if (isProductionRuntime()) {
-      logAccessDenied({ request, gate: 'brain_map', reason: 'misconfigured', status: 503 });
-      return {
-        ok: false,
-        response: NextResponse.json(
-          { error: 'Brain map is disabled: BRAIN_MAP_SECRET is not configured' },
-          { status: 503 },
-        ),
-      };
-    }
-    return { ok: true };
+    logAccessDenied({ request, gate: 'brain_map', reason: 'misconfigured', status: 503 });
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: 'Brain map is disabled: BRAIN_MAP_SECRET is not configured' },
+        { status: 503 },
+      ),
+    };
   }
 
   const key = request.headers.get('x-brain-map-key') ?? '';

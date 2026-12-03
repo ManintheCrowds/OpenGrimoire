@@ -16,7 +16,7 @@
 | 4 | Refresh graph after rebuild | Refresh control (when present) | Re-reads static/API | Re-run build script, then reload or hit API |
 | 5 | Use **local** merged graph (vault + multi-state) | Same routes | Prefer `public/brain-map-graph.local.json` when present ([README.md](../README.md)) | Read/write `public/` only via approved paths; agents use `build_brain_map.py` output |
 
-**Secrets:** If `BRAIN_MAP_SECRET` / `NEXT_PUBLIC_BRAIN_MAP_SECRET` is set, API may require header — see [docs/security/NEXT_PUBLIC_AND_SECRETS.md](security/NEXT_PUBLIC_AND_SECRETS.md).
+**Secrets:** `BRAIN_MAP_SECRET` is required (503 when unset); the API needs the `x-brain-map-key` header or an operator session — see [docs/security/NEXT_PUBLIC_AND_SECRETS.md](security/NEXT_PUBLIC_AND_SECRETS.md).
 
 ---
 

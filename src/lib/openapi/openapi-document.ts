@@ -513,7 +513,7 @@ export const openApiDocument = {
         type: 'apiKey',
         in: 'header',
         name: 'x-brain-map-key',
-        description: 'Matches BRAIN_MAP_SECRET when set (or use operator session cookie same-origin).',
+        description: 'Matches BRAIN_MAP_SECRET, which must be set (503 when unset). Or use the operator session cookie same-origin. Header only; never a query string.',
       },
       SurveyVizKey: {
         type: 'apiKey',

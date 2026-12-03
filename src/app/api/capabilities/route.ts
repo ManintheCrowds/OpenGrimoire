@@ -110,7 +110,7 @@ const CAPABILITIES = {
   ],
   auth_env_hints: [
     'ALIGNMENT_CONTEXT_API_SECRET + header x-alignment-context-key',
-    'BRAIN_MAP_SECRET: x-brain-map-key or operator session cookie (same origin, credentials: include)',
+    'BRAIN_MAP_SECRET (required; 503 when unset): x-brain-map-key or operator session cookie (same origin)',
     'Operator session: POST /api/auth/login sets HTTP-only cookie (OPENGRIMOIRE_ADMIN_PASSWORD or OPENGRIMOIRE_ADMIN_PASSWORD_HASH + OPENGRIMOIRE_SESSION_SECRET)',
     SURVEY_READ_GATE_CAPABILITIES_AUTH_ENV_HINT,
     'Harness profiles: operator session cookie or x-alignment-context-key for catalog/CRUD/OpenHarness bundle; /api/harness-profiles/select is public for Sync Session startup',
@@ -297,7 +297,7 @@ const CAPABILITIES = {
       path: '/api/brain-map/graph',
       methods: ['GET'],
       auth:
-        'When BRAIN_MAP_SECRET set: x-brain-map-key matching secret or OpenGrimoire operator session cookie',
+        'BRAIN_MAP_SECRET required (503 when unset): x-brain-map-key matching secret or OpenGrimoire operator session cookie',
     },
     {
       path: '/api/brain-map/meta',

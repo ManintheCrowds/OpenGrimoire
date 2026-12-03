@@ -52,6 +52,8 @@ The server adds `id`, `seq`, `source` and `updated_at` (receive time). Unknown f
   unless it ends in a common file extension such as `.ts`, `.tsx`, `.md` or `.json`. Write short
   labels such as "reviewing topic-one", never message bodies or client names. The scanners can't
   recognise a client name, so that part is on the writer.
+- **agent_id** must match `^[a-z0-9][a-z0-9-]{0,63}$` and also passes the same scanners plus a
+  hyphenated-IPv4 check (`ip-10-0-0-1`), so it can't carry an IP or a token.
 - **Append-only.** There is no update or delete route, the repository has no update or delete
   function, and SQLite triggers abort any `UPDATE` or `DELETE` on `team_status_records`. The
   current row for an agent is its latest record.

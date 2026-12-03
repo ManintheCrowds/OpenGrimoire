@@ -42,11 +42,16 @@ The server adds `id`, `seq`, `source` and `updated_at` (receive time). Unknown f
 - **No approvals yet.** `resolved_by_andre_at` anywhere in the body is rejected with
   `field_not_allowed`, and the attempt is logged as one JSON line with the class only.
 - **Free text** (`name`, `topic`, `task`, `blocker`, `waiting_on_andre.ask`): at most 80
-  characters, one line, and no email addresses, IPv4 or IPv6 addresses, URLs with a host, bare
-  hostnames, absolute paths (POSIX, Windows such as `C:\Users\...`, UNC, `~/`), credential
-  prefixes or high-entropy tokens. Write short labels such as "reviewing topic-one", never
-  message bodies or client names. The scanners can't recognise a client name, so that part is on
-  the writer.
+  characters, one line, no invisible format characters (`\p{Cf}`: zero-width, bidi overrides,
+  soft hyphen), and no email addresses, IP addresses (IPv4, IPv6, decimal, hex), URLs with a host
+  or a `javascript:`/`vbscript:`/`data:`/`file:` URI, hostnames, paths (POSIX, Windows such as
+  `C:\Users\...`, UNC, `~/`, `~user/`, `$HOME/`, `%USERPROFILE%`, `../`, `home/<name>`),
+  credential prefixes or high-entropy tokens. Every scanner checks the raw text, its NFKC form
+  (fullwidth `＠` and `．`) and a fold of Cyrillic and Greek look-alikes and `[at]`/`[dot]`.
+  Any dotted name ending in letters counts as a hostname (`acme-client.shop`, `host.example`)
+  unless it ends in a common file extension such as `.ts`, `.tsx`, `.md` or `.json`. Write short
+  labels such as "reviewing topic-one", never message bodies or client names. The scanners can't
+  recognise a client name, so that part is on the writer.
 - **Append-only.** There is no update or delete route, the repository has no update or delete
   function, and SQLite triggers abort any `UPDATE` or `DELETE` on `team_status_records`. The
   current row for an agent is its latest record.

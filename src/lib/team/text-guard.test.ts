@@ -82,4 +82,83 @@ describe('scanTeamText', () => {
   ])('rejects secret-looking string (%s)', (_label, value) => {
     expect(scanTeamText(value)).toBe('contains_secret');
   });
+
+  describe('round 2: normalization and evasions', () => {
+    it.each([
+      ['zero-width space', 'topic\u200Bone'],
+      ['zero-width joiner', 'agent\u200Dalpha'],
+      ['right-to-left override', 'topic\u202Eeno'],
+      ['soft hyphen', 'topic\u00ADone'],
+      ['byte order mark', '\uFEFFtopic-one'],
+      ['tag character', 'topic\u{E0041}one'],
+    ])('rejects invisible format characters (%s)', (_label, value) => {
+      expect(scanTeamText(value)).toBe('invalid_characters');
+    });
+
+    it.each([
+      ['fullwidth at and dot', 'name\uFF20corp\uFF0Elan'],
+      ['small form at', 'name\uFE6Bcorp.lan'],
+      ['ideographic full stop', 'name@corp\u3002lan'],
+      ['spelled out', 'name [at] corp [dot] lan'],
+    ])('rejects disguised email (%s)', (_label, value) => {
+      expect(scanTeamText(value)).toBe('contains_email');
+    });
+
+    it.each([
+      ['fullwidth dot', 'deploy to build\uFF0Eexample\uFF0Ecom'],
+      ['Cyrillic a and o', 'deploy to \u0430cme-cl\u043Eud.shop'],
+      ['Greek omicron', 'ping h\u03BFst.example'],
+      ['ideographic full stop', 'nas\u3002home'],
+    ])('rejects disguised hostname (%s)', (_label, value) => {
+      expect(scanTeamText(value)).toBe('contains_hostname');
+    });
+
+    it.each([
+      ['decimal IPv4', 'host 3232235777 down'],
+      ['hex IPv4', 'host 0xC0A80101 down'],
+      ['dotted hex IPv4', 'host 0xC0.0xA8.0x01.0x01 down'],
+      ['mixed dotted hex', 'host 0x7f.0.0.1'],
+      ['fullwidth digits', 'host \uFF11\uFF10.0.0.1'],
+    ])('rejects alternate IP spellings (%s)', (_label, value) => {
+      expect(scanTeamText(value)).toBe('contains_ip');
+    });
+
+    it.each(['see ~someone/notes', 'in $HOME/notes', 'in ${HOME}/x', '%USERPROFILE%\\x', 'open ../secrets', 'open ./a/b', 'home/someone/x', 'Users/someone/x'])(
+      'rejects relative home or parent path %j',
+      (value) => {
+        expect(scanTeamText(value)).toBe('contains_path');
+      },
+    );
+
+    it.each(['javascript:alert(1)', 'JaVaScRiPt:void(0)', 'vbscript:msgbox', 'file:secret', 'data:text/html,hi', '\uFF4Aavascript:x'])(
+      'rejects script and local URIs %j',
+      (value) => {
+        expect(scanTeamText(value)).toBe('contains_url');
+      },
+    );
+
+    it.each(['deploy acme-client.shop', 'ping host.example', 'see foo.bar', 'api.acme.dev up', 'acme.com.md'])(
+      'treats any dotted name ending in letters as a hostname %j',
+      (value) => {
+        expect(scanTeamText(value)).toBe('contains_hostname');
+      },
+    );
+
+    it.each([
+      'next.js build passes; route.ts updated',
+      'edited README.md and package.json',
+      'foo.test.ts green',
+      'schema.yaml + config.toml',
+      'e.g. topic-one',
+      'v1.2.3 release notes',
+      'PR 12 review, round 2',
+      'build 20261203 green',
+      'step 1. done',
+      'ticket 12345678',
+      'café review',
+    ])('still accepts ordinary status text %j', (value) => {
+      expect(scanTeamText(value)).toBeNull();
+    });
+  });
 });
+

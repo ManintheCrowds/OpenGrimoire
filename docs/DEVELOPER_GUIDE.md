@@ -945,15 +945,23 @@ RUN adduser --system --uid 1001 nextjs
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/serve.mjs ./scripts/serve.mjs
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/lib ./scripts/lib
 
 USER nextjs
 
 EXPOSE 3000
 
 ENV PORT 3000
-ENV HOSTNAME "0.0.0.0"
+# Loopback by default. The launcher ignores HOSTNAME and refuses a non-loopback bind unless
+# you opt in. The real Dockerfile opts in, because a container must listen on all interfaces
+# for a published port to reach it:
+#   ENV OPENGRIMOIRE_HOST "0.0.0.0"
+#   ENV OPENGRIMOIRE_ALLOW_NONLOOPBACK "1"
+# If you opt in, publish on the host's loopback only: docker run -p 127.0.0.1:3000:3000 ...
+ENV OPENGRIMOIRE_HOST "127.0.0.1"
 
-CMD ["node", "server.js"]
+CMD ["node", "scripts/serve.mjs", "standalone"]
 ```
 
 ### Environment-specific configuration

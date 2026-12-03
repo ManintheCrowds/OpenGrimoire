@@ -156,7 +156,7 @@ const FORMAT_CHARS = new RegExp(String.raw`\p{Cf}`, 'u');
 
 /**
  * Latin look-alikes that NFKC leaves alone: Cyrillic and Greek letters that render like ASCII,
- * plus dot and at-sign stand-ins and spelled-out "[at]" / "(dot)". Folding them lets the
+ * plus dot and at-sign stand-ins and bracketed "[at]" / "(dot)" / "[.]" / "[@]" (defanged). Folding them lets the
  * scanners see `аcme.com` (Cyrillic а) or `name [at] host [dot] shop` as what they are.
  */
 const HOMOGLYPHS: Record<string, string> = {
@@ -175,8 +175,8 @@ const HOMOGLYPH_RE = new RegExp(`[${Object.keys(HOMOGLYPHS).join('')}]`, 'gu');
 function foldLookalikes(value: string): string {
   return value
     .replace(HOMOGLYPH_RE, (ch) => HOMOGLYPHS[ch] ?? ch)
-    .replace(/\s*[[({<]\s*at\s*[\])}>]\s*/gi, '@')
-    .replace(/\s*[[({<]\s*dot\s*[\])}>]\s*/gi, '.');
+    .replace(/\s*[[({<]\s*(?:at|@)\s*[\])}>]\s*/gi, '@')
+    .replace(/\s*[[({<]\s*(?:dot|\.)\s*[\])}>]\s*/gi, '.');
 }
 
 /**

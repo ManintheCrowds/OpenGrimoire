@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
   OPENGRIMOIRE_SESSION_COOKIE,
+  isSessionSecretConfigured,
   signAdminSession,
   verifyOperatorPassword,
 } from '@/lib/auth/session';
@@ -20,6 +21,13 @@ export async function POST(request: Request) {
 
   if (!password) {
     return NextResponse.json({ error: 'password is required' }, { status: 400 });
+  }
+
+  if (!isSessionSecretConfigured()) {
+    return NextResponse.json(
+      { error: 'Misconfigured', detail: 'OPENGRIMOIRE_SESSION_SECRET is not configured, so operator login is disabled.' },
+      { status: 503 }
+    );
   }
 
   if (!verifyOperatorPassword(password)) {

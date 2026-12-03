@@ -6,7 +6,7 @@
  *   OPENGRIMOIRE_BASE_URL — default http://localhost:3001
  *   ALIGNMENT_CONTEXT_API_SECRET — when server requires x-alignment-context-key (alignment + clarification when CLARIFICATION_QUEUE_API_SECRET is unset)
  *   CLARIFICATION_QUEUE_API_SECRET — optional; when set on the server, send x-clarification-queue-key with this value instead of x-alignment-context-key for clarification routes only
- *   Local dev without secret: server may use ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL=true
+ *   The server fails closed (503) when ALIGNMENT_CONTEXT_API_SECRET is unset; there is no insecure-local mode.
  *
  * Usage: node scripts/poll-clarification.mjs <uuid> [intervalMs]
  */

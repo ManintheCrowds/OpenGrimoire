@@ -9,39 +9,19 @@ export type AlignmentContextGateResult =
   | { ok: false; response: NextResponse };
 
 /**
- * When `ALIGNMENT_CONTEXT_API_SECRET` is set: require matching `x-alignment-context-key` (401 if wrong).
- * When unset: require `ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL=true` for open access (local dev only).
- * Never use the insecure flag on public deployments — set a real secret instead.
+ * Shared-secret gate for the public alignment-context, clarification, intent-ledger, study and
+ * harness-profile routes.
+ *
+ * Fails closed in every environment: with no `ALIGNMENT_CONTEXT_API_SECRET` (or a whitespace-only
+ * one) these routes answer 503 and serve nothing. There is no "insecure local" escape hatch;
+ * `ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL` is no longer read. With a secret configured, the caller
+ * must send a matching `x-alignment-context-key` header (constant-time compare, 401 otherwise).
+ * The key is header-only, never read from the URL, and never echoed or logged.
  */
 export function checkAlignmentContextApiGate(request: Request): AlignmentContextGateResult {
-  const secretRaw = process.env.ALIGNMENT_CONTEXT_API_SECRET;
-  const secret = typeof secretRaw === 'string' ? secretRaw.trim() : '';
-  const allowInsecureLocal =
-    process.env.ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL === 'true';
-  const isProduction = process.env.NODE_ENV === 'production';
+  const secret = (process.env.ALIGNMENT_CONTEXT_API_SECRET ?? '').trim();
 
-  if (secret) {
-    const key = request.headers.get('x-alignment-context-key') ?? '';
-    if (!timingSafeEqualString(key, secret)) {
-      logAccessDenied({
-        request,
-        gate: 'alignment_context',
-        reason: key.trim() ? 'invalid_secret' : 'missing_header',
-        status: 401,
-      });
-      return {
-        ok: false,
-        response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),
-      };
-    }
-    return { ok: true };
-  }
-
-  if (allowInsecureLocal && !isProduction) {
-    return { ok: true };
-  }
-
-  if (isProduction) {
+  if (!secret) {
     logAccessDenied({
       request,
       gate: 'alignment_context',
@@ -54,30 +34,27 @@ export function checkAlignmentContextApiGate(request: Request): AlignmentContext
         {
           error: 'Misconfigured',
           detail:
-            'ALIGNMENT_CONTEXT_API_SECRET is required when NODE_ENV=production. Set it and send header x-alignment-context-key on each request.',
+            'ALIGNMENT_CONTEXT_API_SECRET is not configured, so this route is disabled. Set it in the server environment and send header x-alignment-context-key on each request. See docs/AGENT_INTEGRATION.md.',
         },
         { status: 503 }
       ),
     };
   }
 
-  logAccessDenied({
-    request,
-    gate: 'alignment_context',
-    reason: 'misconfigured',
-    status: 503,
-  });
-  return {
-    ok: false,
-    response: NextResponse.json(
-      {
-        error: 'Misconfigured',
-        detail:
-          'Set ALIGNMENT_CONTEXT_API_SECRET (recommended) or ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL=true for trusted local development only. See docs/AGENT_INTEGRATION.md.',
-      },
-      { status: 503 }
-    ),
-  };
+  const key = request.headers.get('x-alignment-context-key') ?? '';
+  if (!timingSafeEqualString(key, secret)) {
+    logAccessDenied({
+      request,
+      gate: 'alignment_context',
+      reason: key.trim() ? 'invalid_secret' : 'missing_header',
+      status: 401,
+    });
+    return {
+      ok: false,
+      response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),
+    };
+  }
+  return { ok: true };
 }
 
 /**

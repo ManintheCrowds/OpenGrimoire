@@ -52,7 +52,7 @@ Expect: no real JWT material in tracked sources after remediation.
 
 | Route | Auth / exposure | Notes |
 |-------|-----------------|-------|
-| `GET/POST /api/alignment-context` | **SQLite** persistence. **Production:** non-empty `ALIGNMENT_CONTEXT_API_SECRET` required (**503** if missing). With secret set: **`x-alignment-context-key`** must match (**401** otherwise). **Dev:** secret optional with `ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL` when documented. | GET `{ items }`. POST `{ item }` (201), `source` forced `api`. Zod validation → **400**. See [ALIGNMENT_CONTEXT_API.md](../agent/ALIGNMENT_CONTEXT_API.md). |
+| `GET/POST /api/alignment-context` | **SQLite** persistence. **Every environment:** non-empty `ALIGNMENT_CONTEXT_API_SECRET` required (**503** if missing; the insecure-local flag was removed). With secret set: **`x-alignment-context-key`** must match (**401** otherwise). | GET `{ items }`. POST `{ item }` (201), `source` forced `api`. Zod validation → **400**. See [ALIGNMENT_CONTEXT_API.md](../agent/ALIGNMENT_CONTEXT_API.md). |
 | `PATCH/DELETE /api/alignment-context/[id]` | Same secret gate as GET/POST. | PATCH partial update; DELETE hard delete; **404** if id missing. |
 | `GET/POST /api/admin/alignment-context` | **Operator session cookie** (`opengrimoire_session` after `/login`). **401/403** otherwise. No shared alignment secret in the browser for this path. | Operator UI at `/admin/alignment`. |
 | `PATCH/DELETE /api/admin/alignment-context/[id]` | Same operator session gate. | Same semantics as public PATCH/DELETE without header. |

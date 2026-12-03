@@ -121,11 +121,7 @@ curl -sS -X DELETE "$BASE/api/admin/operator-probes/$RUN_ID" -H "x-operator-prob
 
 ## Local development: alignment API
 
-Without `ALIGNMENT_CONTEXT_API_SECRET`, the server returns **503** unless you set:
-
-`ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL=true` (development only; never on public hosts).
-
-Alternatively, set a real `ALIGNMENT_CONTEXT_API_SECRET` and send it on each request.
+Without `ALIGNMENT_CONTEXT_API_SECRET`, the server returns **503** in every environment, and there is no insecure-local override (`ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL` is no longer read). Set `ALIGNMENT_CONTEXT_API_SECRET` in the server environment (from your vault or `.env.local`; never commit it) and send it as `x-alignment-context-key` on each request.
 
 ## Machine-readable surface
 
@@ -161,7 +157,7 @@ curl -sS -H "x-brain-map-key: $BRAIN_MAP_SECRET" "$BASE/api/brain-map/graph"
 # Logged-in browser: same-origin fetch sends the session cookie (no header required).
 ```
 
-**List alignment context** (add header when `ALIGNMENT_CONTEXT_API_SECRET` is set; on local dev without a secret you may need `ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL=true` per section above):
+**List alignment context** (send the `x-alignment-context-key` header; the server needs `ALIGNMENT_CONTEXT_API_SECRET` set):
 
 ```bash
 curl -sS -H "x-alignment-context-key: $ALIGNMENT_CONTEXT_API_SECRET" \

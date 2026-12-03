@@ -31,7 +31,7 @@
 
 | Layer | What enforces access |
 |-------|----------------------|
-| **Public alignment API** | `checkAlignmentContextApiGate`: when `ALIGNMENT_CONTEXT_API_SECRET` is set, require `x-alignment-context-key` (timing-safe compare). Production without secret → **503**. Local without secret → **503** unless `ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL=true` (non-production only). |
+| **Public alignment API** | `checkAlignmentContextApiGate`: when `ALIGNMENT_CONTEXT_API_SECRET` is set, require `x-alignment-context-key` (timing-safe compare). Without a secret → **503** in every environment (`ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL` was removed). |
 | **Admin BFF** | `requireOpenGrimoireAdminRoute()` — signed `opengrimoire_session` after `POST /api/auth/login`; `user_metadata.role === 'admin'`. **No** alignment shared-secret header on admin routes. |
 | **Moderation / operator-only** | Session only; `x-alignment-context-key` must **not** authorize moderation — see ARCHITECTURE + `verify-moderation-auth-purity.mjs`. |
 
@@ -109,7 +109,7 @@
 ### 6.1 Preconditions
 
 - Repo root: `npm install`, `npm run dev` (default **http://localhost:3001**).
-- Set `ALIGNMENT_CONTEXT_API_SECRET` for gate tests (or `ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL=true` in non-production only).
+- Set `ALIGNMENT_CONTEXT_API_SECRET` for gate tests.
 
 ### 6.2 Public API (curl)
 

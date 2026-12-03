@@ -56,7 +56,8 @@ Never commit `.env.local`. Use [.env.example](../../.env.example) as the source 
 NEXT_PUBLIC_APP_URL=http://localhost:3001
 OPENGRIMOIRE_SESSION_SECRET=change-me-long-random
 OPENGRIMOIRE_ADMIN_PASSWORD=change-me
-ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL=true
+ALIGNMENT_CONTEXT_API_SECRET=change-me-long-random
+BRAIN_MAP_SECRET=change-me-long-random
 NODE_ENV=development
 
 # Autoresearch observability (OG-OC-17) — optional; defaults to ../MiscRepos/.cursor/state/

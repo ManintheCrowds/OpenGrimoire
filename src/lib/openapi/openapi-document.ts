@@ -81,7 +81,7 @@ export const openApiDocument = {
     '/api/brain-map/graph': {
       get: {
         summary: 'Brain map graph JSON',
-        security: [{ BrainMapKey: [] }, { OperatorSession: [] }],
+        security: [{ BrainMapKey: [] }, { OperatorSession: [] }, { DashboardReadKey: [] }],
         responses: { '200': { description: 'Graph JSON' } },
       },
     },
@@ -199,12 +199,12 @@ export const openApiDocument = {
     '/api/harness-profiles/select': {
       get: {
         summary: 'Resolve selected/default harness profile for Sync Session start',
-        security: [],
+        security: [{ AlignmentApiKey: [] }, { OperatorSession: [] }],
         responses: { '200': { description: 'selected + items' } },
       },
       post: {
         summary: 'Validate and resolve an explicit harness profile selection',
-        security: [],
+        security: [{ AlignmentApiKey: [] }, { OperatorSession: [] }],
         responses: { '200': { description: 'selected profile' } },
       },
     },
@@ -567,6 +567,13 @@ export const openApiDocument = {
         in: 'header',
         name: 'x-brain-map-key',
         description: 'Matches BRAIN_MAP_SECRET, which must be set (503 when unset). Or use the operator session cookie same-origin. Header only; never a query string.',
+      },
+      DashboardReadKey: {
+        type: 'apiKey',
+        in: 'header',
+        name: 'x-dashboard-read-key',
+        description:
+          'Optional OPENGRIMOIRE_DASHBOARD_READ_KEY. Accepted only on GET /api/brain-map/graph and GET /api/brain-map/meta; 403 on every other method and route, and never an operator session. Header only.',
       },
       SurveyVizKey: {
         type: 'apiKey',

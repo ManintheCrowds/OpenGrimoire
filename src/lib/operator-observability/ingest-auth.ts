@@ -3,6 +3,7 @@ import 'server-only';
 import { NextResponse } from 'next/server';
 import { requireOpenGrimoireAdminRoute } from '@/lib/alignment-context/admin-auth';
 import { timingSafeEqualString } from '@/lib/crypto/timing-safe-compare';
+import { refuseDashboardReadKey } from '@/lib/auth/dashboard-read-key';
 import { logAccessDenied } from '@/lib/observability/access-denial-log';
 
 export const OPERATOR_PROBE_INGEST_HEADER = 'x-operator-probe-ingest-key';
@@ -23,6 +24,9 @@ export type OperatorProbeIngestGateResult =
 export async function requireOperatorProbeIngestOrAdminSession(
   request: Request
 ): Promise<OperatorProbeIngestGateResult> {
+  const readKeyRefusal = refuseDashboardReadKey(request, 'operator_observability_ingest');
+  if (readKeyRefusal) return readKeyRefusal;
+
   const admin = await requireOpenGrimoireAdminRoute();
   if (admin.ok) {
     return { ok: true, via: 'session' };

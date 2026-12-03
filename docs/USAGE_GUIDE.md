@@ -324,7 +324,10 @@ describe('/api/survey', () => {
 #### Docker deployment
 ```bash
 docker build -t opengrimoire .
-docker run -p 3000:3000 \
+# Publish on the host's loopback only. `-p 3000:3000` would expose the app on every host
+# interface. The image binds 0.0.0.0 inside the container on purpose (with
+# OPENGRIMOIRE_ALLOW_NONLOOPBACK=1), so the host-side publish address is what keeps it local.
+docker run -p 127.0.0.1:3000:3000 \
   -e OPENGRIMOIRE_SESSION_SECRET=<secret> \
   -e OPENGRIMOIRE_ADMIN_PASSWORD=<password> \
   -e ALIGNMENT_CONTEXT_API_SECRET=<secret> \

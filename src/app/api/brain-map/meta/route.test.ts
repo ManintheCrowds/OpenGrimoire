@@ -95,3 +95,51 @@ describe('GET /api/brain-map/meta', () => {
     expect(dependencyMocks.readBrainMapSourcesConfig).toHaveBeenCalledOnce();
   });
 });
+
+describe('GET /api/brain-map/meta response hygiene', () => {
+  beforeEach(() => {
+    vi.stubEnv('BRAIN_MAP_SECRET', 'brain-map-secret');
+    dependencyMocks.cookies.mockResolvedValue({ get: () => undefined });
+    dependencyMocks.verifyAdminSessionToken.mockResolvedValue(null);
+    dependencyMocks.readBrainMapSourcesConfig.mockResolvedValue({
+      vaultRoots: ['/home/someone/vault', 'C:\\Users\\someone\\vault'],
+      vaultLabels: ['private', '/home/someone/labelled-as-path'],
+      stateDirs: ['/home/someone/state'],
+      stateLabels: ['state'],
+      updatedAt: '2026-07-16T00:00:00.000Z',
+    });
+    dependencyMocks.resolveActiveGraphPath.mockReturnValue({
+      path: '/home/someone/OpenGrimoire/public/brain-map-graph.local.json',
+      source: 'local',
+    });
+    dependencyMocks.stat.mockResolvedValue({ mtime: new Date('2026-07-16T00:00:00.000Z') });
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.clearAllMocks();
+  });
+
+  it('never returns an absolute path and is not cacheable by shared caches', async () => {
+    const res = await GET(
+      new Request('http://localhost/api/brain-map/meta', { headers: { 'x-brain-map-key': 'brain-map-secret' } }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
+    const text = await res.text();
+    expect(text).not.toMatch(/someone|\/home\/|C:\\\\|Users/);
+    const json = JSON.parse(text);
+    expect(json.graph).toEqual({
+      file: 'brain-map-graph.local.json',
+      dir: 'public',
+      variant: 'local',
+      mtime: '2026-07-16T00:00:00.000Z',
+    });
+    expect(json.sources).toEqual({
+      vaultLabels: ['private', 'labelled-as-path'],
+      stateLabels: ['state'],
+      vaultRootCount: 2,
+      stateDirCount: 1,
+      updatedAt: '2026-07-16T00:00:00.000Z',
+    });
+  });
+});

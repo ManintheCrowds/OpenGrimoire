@@ -4,11 +4,13 @@ import { useEffect, useState } from 'react';
 
 type MetaResponse = {
   sources: {
-    vaultRoots: string[];
-    stateDirs: string[];
-    updatedAt: string;
+    vaultLabels: string[];
+    stateLabels: string[];
+    vaultRootCount: number;
+    stateDirCount: number;
+    updatedAt: string | null;
   };
-  graph: { variant: string; mtime: string | null };
+  graph: { file: string; variant: string; mtime: string | null };
   rebuildHint: string;
 };
 
@@ -40,20 +42,24 @@ export function BrainMapSourcesPanel() {
       <ul className="mt-2 list-disc pl-4 space-y-1">
         <li>
           <strong>Vault roots:</strong>{' '}
-          {meta.sources.vaultRoots.length ? meta.sources.vaultRoots.join('; ') : 'none configured'}
+          {meta.sources.vaultRootCount
+            ? `${meta.sources.vaultRootCount}${meta.sources.vaultLabels.length ? ` (${meta.sources.vaultLabels.join('; ')})` : ''}`
+            : 'none configured'}
         </li>
         <li>
           <strong>State dirs:</strong>{' '}
-          {meta.sources.stateDirs.length ? meta.sources.stateDirs.join('; ') : 'none configured'}
+          {meta.sources.stateDirCount
+            ? `${meta.sources.stateDirCount}${meta.sources.stateLabels.length ? ` (${meta.sources.stateLabels.join('; ')})` : ''}`
+            : 'none configured'}
         </li>
         <li>
-          <strong>Active graph:</strong> {meta.graph.variant}
+          <strong>Active graph:</strong> {meta.graph.file} ({meta.graph.variant})
           {meta.graph.mtime ? ` (mtime ${meta.graph.mtime})` : ''}
         </li>
       </ul>
       <p className="mt-2">{meta.rebuildHint}</p>
       <p className="mt-1 opacity-80">
-        Configure paths in Admin or env (<code>BRAIN_MAP_VAULT_ROOTS</code>, <code>CURSOR_STATE_DIRS</code>).
+        Full paths are shown only in Admin. Configure them there or in env (<code>BRAIN_MAP_VAULT_ROOTS</code>, <code>CURSOR_STATE_DIRS</code>).
       </p>
     </details>
   );

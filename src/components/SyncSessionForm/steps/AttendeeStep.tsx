@@ -18,7 +18,12 @@ export function AttendeeStep({ formData, updateFormData, nextStep }: AttendeeSte
     let cancelled = false;
     void (async () => {
       try {
-        const res = await fetch('/api/harness-profiles/select', { cache: 'no-store' });
+        // Gated route: operators get their session cookie sent same-origin; anonymous visitors get
+        // 401 and the picker stays hidden (the survey falls back to the default profile).
+        const res = await fetch('/api/harness-profiles/select', {
+          cache: 'no-store',
+          credentials: 'same-origin',
+        });
         if (!res.ok) return;
         const payload = (await res.json()) as {
           selected?: { id: string } | null;
@@ -134,6 +139,7 @@ export function AttendeeStep({ formData, updateFormData, nextStep }: AttendeeSte
         </label>
       </div>
 
+      {profiles.length > 0 && (
       <div>
         <label htmlFor="harness_profile_id" className="form-label">
           Harness Profile
@@ -155,6 +161,7 @@ export function AttendeeStep({ formData, updateFormData, nextStep }: AttendeeSte
           Sets question strategy and output behavior hints for connected external harnesses.
         </p>
       </div>
+      )}
 
       <div className="flex justify-end">
         <button

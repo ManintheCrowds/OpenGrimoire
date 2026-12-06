@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { scanTeamText, TEAM_TEXT_MAX_CHARS } from './text-guard';
+import { randomUUID } from 'node:crypto';
+import { scanTeamAgentId, scanTeamText, TEAM_TEXT_MAX_CHARS } from './text-guard';
 
 // Placeholder values only. Credential-shaped strings are assembled at runtime from short
 // fragments so no secret-looking literal sits in the repo.
@@ -166,3 +167,98 @@ describe('scanTeamText', () => {
   });
 });
 
+
+describe('scanTeamAgentId: canonical UUID exemption (agent_id only)', () => {
+  // Placeholder UUIDs only. Secret-shaped suffixes and prefixes are assembled at runtime.
+  const uuid = '3f9c2a7e-61b4-4d58-9e0a-b7c1d4f82a65';
+  const tokenTail = join('q7vx2pl9', 'mk4wr8tz', '1nb6cy3h');
+
+  it('the placeholder UUID is refused as free text but accepted as an agent_id', () => {
+    expect(scanTeamText(uuid)).toBe('contains_secret');
+    expect(scanTeamAgentId(uuid)).toBeNull();
+  });
+
+  it('accepts 500 random v4 UUIDs, the nil UUID and an all-digit UUID', () => {
+    const ids = [
+      ...Array.from({ length: 500 }, () => randomUUID()),
+      '00000000-0000-0000-0000-000000000000',
+      '12345678-1234-1234-1234-123456789012',
+    ];
+    const refused = ids.filter((id) => scanTeamAgentId(id) !== null);
+    expect(refused).toEqual([]);
+  });
+
+  it('a UUID inside body or note text still goes through the entropy check', () => {
+    for (const text of [
+      uuid,
+      `waiting on ${uuid}`,
+      `${uuid} is blocked`,
+      `note: ${uuid}`,
+      uuid.toUpperCase(),
+      `{${uuid}}`,
+      `urn:uuid:${uuid}`,
+    ]) {
+      expect(scanTeamText(text)).toBe('contains_secret');
+    }
+  });
+
+  // None of these may be exempted. Each must be refused: some by the entropy check (contains_secret),
+  // the rest by the invisible-character check or a stricter scanner.
+  it.each([
+    ['uuid then a secret', `${uuid}-${tokenTail}`],
+    ['a secret then the uuid', `${tokenTail}${uuid}`],
+    ['a secret, a hyphen, then the uuid', `${tokenTail}-${uuid}`],
+    ['trailing newline', `${uuid}\n`],
+    ['trailing carriage return', `${uuid}\r\n`],
+    ['leading newline', `\n${uuid}`],
+    ['newline in the middle (two lines)', `${uuid}\n${uuid}`],
+    ['braces', `{${uuid}}`],
+    ['urn:uuid: prefix', `urn:uuid:${uuid}`],
+    ['32 hex, no dashes', uuid.replaceAll('-', '')],
+    ['uppercase hex', uuid.toUpperCase()],
+    ['mixed-case hex', `${uuid.slice(0, 20).toUpperCase()}${uuid.slice(20)}`],
+    ['embedded in a longer string', `agent-${uuid}`],
+    ['embedded with a suffix', `${uuid}-a`],
+    ['trailing space', `${uuid} `],
+    ['leading space', ` ${uuid}`],
+    ['two UUIDs joined by a hyphen', `${uuid}-${uuid}`],
+    ['groups 9-4-4-4-12', `3f9c2a7e1-61b4-4d58-9e0a-b7c1d4f82a65`],
+    ['groups 8-5-4-4-12', `3f9c2a7e-61b4a-4d58-9e0a-b7c1d4f82a65`],
+    ['groups 8-4-4-4-13', `${uuid}5`],
+    ['groups 8-4-4-4-11', uuid.slice(0, -1)],
+    ['groups 8-4-4-3-12', '3f9c2a7e-61b4-4d58-9e0-b7c1d4f82a65'],
+    ['only 4 groups', '3f9c2a7e-61b4-4d58-b7c1d4f82a65'],
+    ['non-hex letter in the last group', '3f9c2a7e-61b4-4d58-9e0a-b7c1d4f82a6g'],
+    ['underscore separators', uuid.replaceAll('-', '_')],
+    ['fullwidth hyphen separators', uuid.replaceAll('-', '\uff0d')],
+  ])('does not exempt: %s', (_label, value) => {
+    expect(scanTeamAgentId(value)).not.toBeNull();
+  });
+
+  it('a near-miss with enough entropy is refused as contains_secret, not just as some other class', () => {
+    expect(scanTeamAgentId(`${uuid}-${tokenTail}`)).toBe('contains_secret');
+    expect(scanTeamAgentId(`${tokenTail}${uuid}`)).toBe('contains_secret');
+    expect(scanTeamAgentId(`${tokenTail}-${uuid}`)).toBe('contains_secret');
+    expect(scanTeamAgentId(uuid.replaceAll('-', ''))).toBe('contains_secret');
+    expect(scanTeamAgentId(`agent-${uuid}`)).toBe('contains_secret');
+  });
+
+  it('control characters after a UUID are refused (the anchor has no m flag)', () => {
+    expect(scanTeamAgentId(`${uuid}\n`)).toBe('invalid_characters');
+    expect(scanTeamAgentId(`${uuid}\n${tokenTail}`)).not.toBeNull();
+  });
+
+  it('the exemption drops only the entropy test: IP and credential-prefix checks still run', () => {
+    expect(scanTeamAgentId('ip-10-0-0-1')).toBe('contains_ip');
+    expect(scanTeamAgentId(join('ghp', '_', 'a1B2c3D4e5F6'))).toBe('contains_secret');
+    expect(scanTeamAgentId(join('AKIA', 'Q7VX2PL9MK4WR8TZ'))).toBe('contains_secret');
+  });
+
+  it('slugs behave as before', () => {
+    for (const id of ['agent-alpha', 'agent-beta-2', 'oracle', 'necromancer-01', 'bot-20261203']) {
+      expect(scanTeamAgentId(id)).toBeNull();
+    }
+    expect(scanTeamAgentId(tokenTail)).toBe('contains_secret');
+    expect(scanTeamAgentId('localhost')).toBe('contains_hostname');
+  });
+});

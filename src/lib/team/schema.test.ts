@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import { validateTeamStatusInput } from './schema';
 
 const base = { agent_id: 'agent-alpha', name: 'agent-alpha' };
@@ -125,5 +126,83 @@ describe('agent_id is scanned like free text', () => {
 
   it.each(['agent-alpha', 'agent-beta-2', 'oracle', 'necromancer-01', 'bot-20261203'])('accepts %j', (agentId) => {
     expect(validateTeamStatusInput({ agent_id: agentId, name: 'agent-alpha' }).ok).toBe(true);
+  });
+});
+
+describe('agent_id: canonical UUID is accepted at the top level only', () => {
+  const uuid = '3f9c2a7e-61b4-4d58-9e0a-b7c1d4f82a65';
+  const tokenTail = ['q7vx2pl9', 'mk4wr8tz', '1nb6cy3h'].join('');
+
+  it('accepts a canonical lowercase UUID agent_id and stores it unchanged', () => {
+    expect(validateTeamStatusInput({ agent_id: uuid, name: 'agent-alpha' })).toMatchObject({
+      ok: true,
+      value: { agent_id: uuid },
+    });
+  });
+
+  it('accepts 200 random v4 UUIDs as agent_id', () => {
+    for (let i = 0; i < 200; i += 1) {
+      const id = randomUUID();
+      expect(validateTeamStatusInput({ agent_id: id, name: 'agent-alpha' }).ok, id).toBe(true);
+    }
+  });
+
+  it('a UUID in name, topic, task, blocker or the ask still hits the entropy check', () => {
+    for (const field of ['name', 'topic', 'task', 'blocker'] as const) {
+      expect(validateTeamStatusInput({ ...base, [field]: uuid })).toEqual({
+        ok: false,
+        errorClass: 'contains_secret',
+        field,
+      });
+    }
+    expect(
+      validateTeamStatusInput({ ...base, waiting_on_andre: { flag: true, ask: `review ${uuid}` } }),
+    ).toEqual({ ok: false, errorClass: 'contains_secret', field: 'waiting_on_andre.ask' });
+  });
+
+  it.each([
+    ['uuid then a secret', `${uuid}-${tokenTail}`, 'contains_secret'],
+    ['a secret then the uuid', `${tokenTail}${uuid}`, 'contains_secret'],
+    ['trailing newline', `${uuid}\n`, 'invalid_agent_id'],
+    ['braces', `{${uuid}}`, 'invalid_agent_id'],
+    ['urn:uuid: prefix', `urn:uuid:${uuid}`, 'invalid_agent_id'],
+    ['32 hex, no dashes', uuid.replaceAll('-', ''), 'contains_secret'],
+    ['uppercase hex', uuid.toUpperCase(), 'invalid_agent_id'],
+    ['embedded in a longer slug', `agent-${uuid}`, 'contains_secret'],
+    ['wrong group lengths', '3f9c2a7e1-61b4-4d58-9e0a-b7c1d4f82a65', 'contains_secret'],
+    ['extra trailing char', `${uuid}5`, 'contains_secret'],
+  ] as const)('refuses a near-miss agent_id: %s', (_label, agentId, errorClass) => {
+    expect(validateTeamStatusInput({ agent_id: agentId, name: 'agent-alpha' })).toEqual({
+      ok: false,
+      errorClass,
+      field: 'agent_id',
+    });
+  });
+
+  it.each([
+    ['an array of one UUID', [uuid]],
+    ['an array of a UUID string and more', [uuid, 'agent-alpha']],
+    ['a nested object', { id: uuid }],
+    ['a nested agent_id object', { agent_id: uuid }],
+    ['a number', 3232235777],
+    ['null', null],
+  ])('refuses agent_id as %s', (_label, agentId) => {
+    expect(validateTeamStatusInput({ agent_id: agentId, name: 'agent-alpha' })).toEqual({
+      ok: false,
+      errorClass: 'invalid_type',
+      field: 'agent_id',
+    });
+  });
+
+  it('refuses a UUID smuggled into a nested or array value of another field', () => {
+    for (const bad of [[uuid], { x: uuid }]) {
+      expect(validateTeamStatusInput({ ...base, topic: bad }).ok).toBe(false);
+      expect(validateTeamStatusInput({ ...base, task: bad }).ok).toBe(false);
+    }
+    expect(validateTeamStatusInput({ ...base, extra: { agent_id: uuid } })).toEqual({
+      ok: false,
+      errorClass: 'unknown_field',
+      field: undefined,
+    });
   });
 });

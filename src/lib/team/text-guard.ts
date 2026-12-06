@@ -189,10 +189,11 @@ export function teamTextVariants(value: string): string[] {
 }
 
 /**
- * Check one free-text value. Returns the first matching error class, or null when the value is
- * acceptable. The value itself is never returned or logged.
+ * Run the scanners over one value. `skipEntropy` is private to `scanTeamAgentId`: it drops only the
+ * high-entropy test and keeps the credential-prefix test, so a canonical UUID agent_id can pass
+ * while every other scanner still runs. Free text never reaches this with `skipEntropy` set.
  */
-export function scanTeamText(value: string): TeamErrorClass | null {
+function scanValue(value: string, skipEntropy: boolean): TeamErrorClass | null {
   if (Array.from(value).length > TEAM_TEXT_MAX_CHARS) return 'field_too_long';
   const nfkc = value.normalize('NFKC');
   if (Array.from(nfkc).length > TEAM_TEXT_MAX_CHARS * 2) return 'field_too_long';
@@ -200,19 +201,43 @@ export function scanTeamText(value: string): TeamErrorClass | null {
   if (FORMAT_CHARS.test(value) || FORMAT_CHARS.test(nfkc)) return 'invalid_characters';
   const variants = teamTextVariants(value);
   for (const scanner of TEAM_TEXT_SCANNERS) {
-    if (variants.some((v) => scanner.test(v))) return scanner.errorClass;
+    const test =
+      skipEntropy && scanner.errorClass === 'contains_secret' ? (v: string) => SECRET_PREFIX.test(v) : scanner.test;
+    if (variants.some((v) => test(v))) return scanner.errorClass;
   }
   return null;
+}
+
+/**
+ * Check one free-text value. Returns the first matching error class, or null when the value is
+ * acceptable. The value itself is never returned or logged.
+ */
+export function scanTeamText(value: string): TeamErrorClass | null {
+  return scanValue(value, false);
 }
 
 /** agent_id spells IPs with hyphens (`ip-10-0-0-1`); its own regex already rules out `.`, `@`, `/`. */
 const HYPHEN_IPV4 = /(?<![\d])(?:\d{1,3}-){3}\d{1,3}(?![\d])/;
 
 /**
+ * The one exemption from the entropy check, for `agent_id` only: a canonical lowercase 8-4-4-4-12
+ * hex UUID, matched as the whole string. Deliberately narrow:
+ * - anchored `^...$` with no `m` flag (JS `$` does not match before a trailing newline), so a
+ *   UUID with a suffix, prefix, newline, braces, `urn:uuid:` or no dashes is not exempt;
+ * - lowercase only (no `i` flag), matching the lowercase-only AGENT_ID format in schema.ts. An
+ *   uppercase UUID is refused there as invalid_agent_id and is never exempted here;
+ * - not exported and not wired into scanTeamText, so free text (topic, task, blocker, ask, name)
+ *   always gets the full entropy check.
+ */
+const CANONICAL_UUID_AGENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
  * Scan an agent_id that already matched its format regex. It goes through the same scanners as
- * free text (secrets, decimal IPs, ...) plus a hyphenated-IPv4 check.
+ * free text (secrets, decimal IPs, ...) plus a hyphenated-IPv4 check. A canonical UUID skips only
+ * the high-entropy test (a random UUID looks like a token to it); the credential-prefix, IP, path,
+ * URL and hostname checks still run.
  */
 export function scanTeamAgentId(value: string): TeamErrorClass | null {
   if (HYPHEN_IPV4.test(value)) return 'contains_ip';
-  return scanTeamText(value);
+  return scanValue(value, CANONICAL_UUID_AGENT_ID.test(value));
 }

@@ -23,7 +23,7 @@ never counts as an operator session. Per-bot write keys do not exist yet; see Kn
 | Field | Type | Notes |
 | --- | --- | --- |
 | `schema_version` | `1` | Optional; any other value is rejected |
-| `agent_id` | string | Required. Lowercase slug or UUID: `^[a-z0-9][a-z0-9-]{0,63}$` |
+| `agent_id` | string | Required. Lowercase slug or UUID: `^[a-z0-9][a-z0-9-]{0,63}$`. A canonical lowercase 8-4-4-4-12 hex UUID (whole string) skips the high-entropy check; every other `agent_id` and every free-text field gets it. Uppercase, braces, `urn:uuid:` and dashless forms are not accepted as UUIDs |
 | `name` | string | Required display label, free text rules apply |
 | `topic` | string or null | Free text |
 | `task` | string or null | Free text |

@@ -383,6 +383,59 @@ export const openApiDocument = {
         },
       },
     },
+    '/api/team/v1/state': {
+      get: {
+        summary: 'Team state: latest status row per agent (schema_version 1)',
+        description:
+          'Returns schema_version, generated_at and agents[]: agent_id, name, topic, task, state, blocker, waiting_on_andre {flag, ask}, last_activity_at, updated_at, source, source_missing. Nulls are explained in source_missing, never guessed.',
+        security: [{ BrainMapKey: [] }, { OperatorSession: [] }, { DashboardReadKey: [] }],
+        responses: {
+          '200': { description: 'Team state JSON' },
+          '401': { description: 'Missing or wrong x-brain-map-key and no operator session' },
+          '503': { description: 'BRAIN_MAP_SECRET not configured' },
+        },
+      },
+    },
+    '/api/team/v1/graph': {
+      get: {
+        summary: 'Team graph JSON (nodes keyed by agent_id, labelled by name)',
+        description: 'Edges are empty until handoffs are collected; source_missing.edges says so.',
+        security: [{ BrainMapKey: [] }, { OperatorSession: [] }, { DashboardReadKey: [] }],
+        responses: {
+          '200': { description: 'nodes + edges' },
+          '401': { description: 'Missing or wrong x-brain-map-key and no operator session' },
+          '503': { description: 'BRAIN_MAP_SECRET not configured' },
+        },
+      },
+    },
+    '/api/team/v1/history': {
+      get: {
+        summary: 'Append-only team status history, newest first',
+        description: 'Query: limit (1-200, default 50), cursor (next_cursor from the previous page), agent_id.',
+        security: [{ BrainMapKey: [] }, { OperatorSession: [] }, { DashboardReadKey: [] }],
+        responses: {
+          '200': { description: 'records + next_cursor' },
+          '400': { description: 'invalid_pagination or invalid_agent_id' },
+          '401': { description: 'Missing or wrong x-brain-map-key and no operator session' },
+          '503': { description: 'BRAIN_MAP_SECRET not configured' },
+        },
+      },
+    },
+    '/api/team/v1/status': {
+      post: {
+        summary: 'Append one team status record (schema_version 1, append-only)',
+        description:
+          'Body: agent_id, name, optional topic, task, state (working|waiting|blocked|idle), blocker, waiting_on_andre {flag, ask}, last_activity_at (ISO 8601 with offset). Free text is capped at 80 chars and scanned; source is server-set and rejected in the body; resolved_by_andre_at is rejected. Errors: { error: <fixed class>, field? }. See docs/TEAM_COLLECTOR.md.',
+        security: [{ AlignmentApiKey: [] }],
+        responses: {
+          '201': { description: 'Stored record with server-set source and updated_at' },
+          '400': { description: 'Fixed error class (never echoes the value)' },
+          '401': { description: 'Missing or wrong x-alignment-context-key' },
+          '413': { description: 'body_too_large' },
+          '503': { description: 'ALIGNMENT_CONTEXT_API_SECRET not configured' },
+        },
+      },
+    },
   },
   components: {
     schemas: {
@@ -520,7 +573,7 @@ export const openApiDocument = {
         in: 'header',
         name: 'x-dashboard-read-key',
         description:
-          'Optional OPENGRIMOIRE_DASHBOARD_READ_KEY. Accepted only on GET /api/brain-map/graph and GET /api/brain-map/meta; 403 on every other method and route, and never an operator session. Header only.',
+          'Optional OPENGRIMOIRE_DASHBOARD_READ_KEY. Accepted only on GET /api/brain-map/graph, /api/brain-map/meta and /api/team/v1/state, /graph, /history; 403 on every other method and route, and never an operator session. Header only.',
       },
       SurveyVizKey: {
         type: 'apiKey',

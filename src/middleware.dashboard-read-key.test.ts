@@ -7,7 +7,13 @@ import { middleware } from './middleware';
 // Placeholder only; not a real credential.
 const READ_KEY = 'placeholder-dashboard-read-key-7f3a';
 const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
-const ALLOWED = new Set(['GET /api/brain-map/graph', 'GET /api/brain-map/meta']);
+const ALLOWED = new Set([
+  'GET /api/brain-map/graph',
+  'GET /api/brain-map/meta',
+  'GET /api/team/v1/state',
+  'GET /api/team/v1/graph',
+  'GET /api/team/v1/history',
+]);
 
 const routeIndex = JSON.parse(
   readFileSync(path.join(__dirname, '..', 'docs', 'api', 'ROUTE_INDEX.json'), 'utf8'),
@@ -20,7 +26,7 @@ function call(pathname: string, method: string, headers: Record<string, string> 
 }
 
 describe('middleware: dashboard read key allowlist', () => {
-  it('passes the read key only for GET on the two brain-map read routes', () => {
+  it('passes the read key only for GET on the brain-map and team read routes', () => {
     for (const p of [...apiPaths, ...pagePaths]) {
       for (const method of METHODS) {
         const res = call(p, method, { 'x-dashboard-read-key': READ_KEY });
@@ -60,6 +66,14 @@ describe('middleware: dashboard read key allowlist', () => {
   it('normalizes encoded paths before the allowlist check', () => {
     expect(call('/api/brain-map/%67raph', 'GET', { 'x-dashboard-read-key': READ_KEY }).status).not.toBe(403);
     expect(call('/api/admin/%61ctivity', 'GET', { 'x-dashboard-read-key': READ_KEY }).status).toBe(403);
+  });
+
+  it('POST /api/team/v1/status with the read key is 403, even with the write key', () => {
+    const res = call('/api/team/v1/status', 'POST', {
+      'x-dashboard-read-key': READ_KEY,
+      'x-alignment-context-key': 'placeholder-alignment-key',
+    });
+    expect(res.status).toBe(403);
   });
 
   it('leaves requests without the header alone', () => {

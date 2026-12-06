@@ -16,7 +16,28 @@ let drizzleInstance: ReturnType<typeof drizzle<typeof schema>> | null = null;
 function ensureDataDir(dbPath: string) {
   const dir = path.dirname(dbPath);
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  }
+}
+
+/**
+ * Create a new database file as owner-only (0600) before SQLite opens it. SQLite gives the
+ * -wal and -shm files the same permissions as the main file. An existing file keeps its mode,
+ * so an operator's deliberate setup is not changed under them. No-op on Windows (no POSIX modes).
+ */
+function ensurePrivateDbFile(dbPath: string) {
+  if (process.platform === 'win32' || dbPath === ':memory:' || fs.existsSync(dbPath)) return;
+  let fd: number;
+  try {
+    fd = fs.openSync(dbPath, fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_RDWR, 0o600);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'EEXIST') return; // another process created it first
+    throw e;
+  }
+  try {
+    fs.fchmodSync(fd, 0o600);
+  } finally {
+    fs.closeSync(fd);
   }
 }
 
@@ -192,6 +213,39 @@ function runBootstrap(sqlite: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_operator_probe_runs_created_at ON operator_probe_runs(created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_operator_probe_runs_expires_at ON operator_probe_runs(expires_at);
     CREATE INDEX IF NOT EXISTS idx_operator_probe_runs_target_host ON operator_probe_runs(target_host);
+
+    -- Team status (schema_version 1): append-only. The triggers make UPDATE and DELETE fail at
+    -- the storage layer, so no code path can rewrite or drop history. Current state per agent is
+    -- the row with the highest seq for that agent_id.
+    CREATE TABLE IF NOT EXISTS team_status_records (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      id TEXT NOT NULL UNIQUE,
+      schema_version INTEGER NOT NULL,
+      agent_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      topic TEXT,
+      task TEXT,
+      state TEXT,
+      blocker TEXT,
+      waiting_flag INTEGER,
+      waiting_ask TEXT,
+      last_activity_at TEXT,
+      source TEXT NOT NULL,
+      received_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_team_status_records_agent_seq ON team_status_records(agent_id, seq DESC);
+    CREATE TRIGGER IF NOT EXISTS team_status_records_no_update
+      BEFORE UPDATE ON team_status_records
+      BEGIN SELECT RAISE(ABORT, 'team_status_records is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS team_status_records_no_delete
+      BEFORE DELETE ON team_status_records
+      BEGIN SELECT RAISE(ABORT, 'team_status_records is append-only'); END;
+    -- REPLACE / INSERT OR REPLACE resolve a conflict by deleting the old row, which does not fire
+    -- the DELETE trigger unless recursive_triggers is on. Refuse any insert that would collide.
+    CREATE TRIGGER IF NOT EXISTS team_status_records_no_replace
+      BEFORE INSERT ON team_status_records
+      WHEN EXISTS (SELECT 1 FROM team_status_records WHERE id = NEW.id OR seq = NEW.seq)
+      BEGIN SELECT RAISE(ABORT, 'team_status_records is append-only'); END;
   `);
 
   const hasHarnessProfileColumn = sqlite
@@ -239,6 +293,7 @@ export function getSqlite(): Database.Database {
   }
   const dbPath = getDbPath();
   ensureDataDir(dbPath);
+  ensurePrivateDbFile(dbPath);
   const sqlite = new Database(dbPath);
   sqlite.pragma('foreign_keys = ON');
   sqlite.pragma('journal_mode = WAL');

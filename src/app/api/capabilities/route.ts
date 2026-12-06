@@ -264,6 +264,30 @@ const CAPABILITIES = {
         'OpenGrimoire operator session cookie OR OPERATOR_PROBE_INGEST_SECRET + x-operator-probe-ingest-key (503 if neither session nor secret configured for non-session callers)',
     },
     {
+      path: '/api/team/v1/state',
+      methods: ['GET'],
+      auth:
+        'BRAIN_MAP_SECRET required (503 when unset): x-brain-map-key matching secret, OpenGrimoire operator session cookie, or x-dashboard-read-key matching OPENGRIMOIRE_DASHBOARD_READ_KEY (same read gate as brain map). Latest status row per agent, schema_version 1',
+    },
+    {
+      path: '/api/team/v1/graph',
+      methods: ['GET'],
+      auth:
+        'BRAIN_MAP_SECRET required (503 when unset): x-brain-map-key matching secret, OpenGrimoire operator session cookie, or x-dashboard-read-key matching OPENGRIMOIRE_DASHBOARD_READ_KEY (same read gate as brain map). Nodes keyed by agent_id; edges empty until handoffs',
+    },
+    {
+      path: '/api/team/v1/history',
+      methods: ['GET'],
+      auth:
+        'BRAIN_MAP_SECRET required (503 when unset): x-brain-map-key matching secret, OpenGrimoire operator session cookie, or x-dashboard-read-key matching OPENGRIMOIRE_DASHBOARD_READ_KEY (same read gate as brain map). Append-only records, newest first; ?limit&cursor&agent_id',
+    },
+    {
+      path: '/api/team/v1/status',
+      methods: ['POST'],
+      auth:
+        'ALIGNMENT_CONTEXT_API_SECRET required (503 when unset): x-alignment-context-key (x-dashboard-read-key is refused with 403). Append-only team status record (schema_version 1); source is set by the server; see docs/TEAM_COLLECTOR.md',
+    },
+    {
       path: '/api/auth/login',
       methods: ['POST'],
       auth: 'Body { password }; sets session cookie',

@@ -128,3 +128,24 @@ test.describe('dashboard read key (real server, middleware + handlers)', () => {
     }
   });
 });
+
+test.describe('dashboard read key on the team routes', () => {
+  for (const path of ['/api/team/v1/state', '/api/team/v1/graph', '/api/team/v1/history']) {
+    test(`${path}: GET with the read key -> 200, private`, async ({ request }) => {
+      const res = await request.get(path, { headers: { 'x-dashboard-read-key': E2E_DASHBOARD_READ_KEY } });
+      expect(res.status()).toBe(200);
+      expect(res.headers()['cache-control']).toMatch(/^private/);
+    });
+  }
+
+  test('POST /api/team/v1/status with the read key -> 403, even with the write key', async ({ request }) => {
+    const res = await request.post('/api/team/v1/status', {
+      headers: {
+        'x-dashboard-read-key': E2E_DASHBOARD_READ_KEY,
+        'x-alignment-context-key': E2E_ALIGNMENT_CONTEXT_API_SECRET,
+      },
+      data: { agent_id: 'agent-alpha', name: 'agent-alpha', topic: 'topic-one', state: 'working' },
+    });
+    expect(res.status()).toBe(403);
+  });
+});

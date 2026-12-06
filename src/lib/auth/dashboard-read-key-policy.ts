@@ -11,6 +11,9 @@ export const DASHBOARD_READ_KEY_HEADER = 'x-dashboard-read-key';
 export const DASHBOARD_READ_KEY_ROUTES: ReadonlySet<string> = new Set([
   '/api/brain-map/graph',
   '/api/brain-map/meta',
+  '/api/team/v1/state',
+  '/api/team/v1/graph',
+  '/api/team/v1/history',
 ]);
 
 export function hasDashboardReadKeyHeader(request: Request): boolean {

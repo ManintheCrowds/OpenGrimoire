@@ -15,8 +15,8 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 
-def _require_fastmcp_4_2_5() -> None:
-    """Refuse any FastMCP distribution other than 4.2.5 before importing it.
+def _require_fastmcp_4_2_6() -> None:
+    """Refuse any FastMCP distribution other than 4.2.6 before importing it.
 
     Importing a different build first would run that build's import-time code.
     GHSA-78c8-3jhx-5mg7 is patched in 4.2.4; this trial stays on the exact pin.
@@ -26,16 +26,16 @@ def _require_fastmcp_4_2_5() -> None:
     try:
         installed = version("fastmcp")
     except PackageNotFoundError as exc:
-        raise RuntimeError("This trial requires fastmcp==4.2.5.") from exc
-    if installed != "4.2.5":
+        raise RuntimeError("This trial requires fastmcp==4.2.6.") from exc
+    if installed != "4.2.6":
         raise RuntimeError(
-            "This trial requires fastmcp==4.2.5 "
+            "This trial requires fastmcp==4.2.6 "
             "(GHSA-78c8-3jhx-5mg7 is patched in 4.2.4; never below 4.1.2). "
             f"Found {installed}."
         )
 
 
-_require_fastmcp_4_2_5()
+_require_fastmcp_4_2_6()
 
 from fastmcp import FastMCP, Skill
 from fastmcp.skills.provider import SkillCatalogProvider

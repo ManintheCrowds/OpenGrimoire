@@ -8,7 +8,7 @@
 
 ## Auth
 
-Same gate as [`/api/alignment-context`](./ALIGNMENT_CONTEXT_API.md): when `ALIGNMENT_CONTEXT_API_SECRET` is set, send header `x-alignment-context-key` on every request. Local dev: `ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL=true` (never on public hosts).
+Same gate as [`/api/alignment-context`](./ALIGNMENT_CONTEXT_API.md): `ALIGNMENT_CONTEXT_API_SECRET` must be set (503 otherwise, in every environment); send header `x-alignment-context-key` on every request.
 
 ## Endpoints
 

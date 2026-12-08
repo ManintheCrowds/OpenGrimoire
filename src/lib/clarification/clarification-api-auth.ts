@@ -4,6 +4,7 @@ import {
   type AlignmentContextGateResult,
 } from '@/lib/alignment-context/api-auth';
 import { timingSafeEqualString } from '@/lib/crypto/timing-safe-compare';
+import { refuseDashboardReadKey } from '@/lib/auth/dashboard-read-key';
 import { logAccessDenied } from '@/lib/observability/access-denial-log';
 
 /**
@@ -12,6 +13,9 @@ import { logAccessDenied } from '@/lib/observability/access-denial-log';
  * - Otherwise: same gate as alignment (`ALIGNMENT_CONTEXT_API_SECRET` + `x-alignment-context-key`).
  */
 export function checkClarificationApiGate(request: Request): AlignmentContextGateResult {
+  const readKeyRefusal = refuseDashboardReadKey(request, 'clarification_queue');
+  if (readKeyRefusal) return readKeyRefusal;
+
   const dedicated = process.env.CLARIFICATION_QUEUE_API_SECRET?.trim() ?? '';
   if (dedicated) {
     const key = request.headers.get('x-clarification-queue-key') ?? '';

@@ -254,11 +254,8 @@ export default function BrainMapGraph() {
 
   useEffect(() => {
     let cancelled = false;
-    const headers: HeadersInit = {};
-    // Legacy: optional obfuscation token in bundle — prefer operator login + session for gated graphs.
-    if (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_BRAIN_MAP_SECRET) {
-      headers['x-brain-map-key'] = process.env.NEXT_PUBLIC_BRAIN_MAP_SECRET;
-    }
+    // The graph key is server-side only. Any NEXT_PUBLIC_* value would be compiled into the
+    // browser bundle, so the UI authenticates with the operator session cookie instead.
     setLoading(true);
     setError(null);
     const chunkSize = 500;
@@ -266,7 +263,7 @@ export default function BrainMapGraph() {
       chunkIndex: number
     ): Promise<BrainMapChunk & { hasMoreNodes?: boolean; hasMoreEdges?: boolean }> => {
       const url = `/api/brain-map/graph?chunkSize=${chunkSize}&chunkIndex=${chunkIndex}`;
-      const res = await fetch(url, { headers, credentials: 'include', cache: 'default' });
+      const res = await fetch(url, { credentials: 'same-origin', cache: 'default' });
       if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
       return res.json();
     };
@@ -684,8 +681,9 @@ export default function BrainMapGraph() {
         )}
         {error && (
           <p className="mt-2 text-sm text-amber-800" role="alert">
-            Could not load graph from API ({error}). Showing a placeholder map. Check the generated JSON file,
-            `BRAIN_MAP_SECRET`, and the `/api/brain-map/graph` route.
+            Could not load graph from API ({error}). Showing a placeholder map. Sign in as the operator at
+            /login (the graph needs an operator session), and check that `BRAIN_MAP_SECRET` is set on the
+            server and the generated JSON file exists.
           </p>
         )}
         {placeholderFromEmptyApi && (

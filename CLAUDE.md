@@ -42,7 +42,7 @@ This file provides guidance for AI assistants working in this repository.
 
 ## Environment setup (`.env.local`)
 
-- **Brain-map only:** Optional `BRAIN_MAP_SECRET` / `NEXT_PUBLIC_BRAIN_MAP_SECRET` (see [docs/security/NEXT_PUBLIC_AND_SECRETS.md](docs/security/NEXT_PUBLIC_AND_SECRETS.md)).
+- **Brain-map only:** Required `BRAIN_MAP_SECRET` (server-only; 503 when unset) (see [docs/security/NEXT_PUBLIC_AND_SECRETS.md](docs/security/NEXT_PUBLIC_AND_SECRETS.md)).
 - **Alignment API:** Optional `ALIGNMENT_CONTEXT_API_SECRET` when using `/api/alignment-context`.
 - **App URL:** `NEXT_PUBLIC_APP_URL=http://localhost:3001` for local dev.
 - **SQLite + admin:** `OPENGRIMOIRE_DB_PATH`, `OPENGRIMOIRE_SESSION_SECRET`, `OPENGRIMOIRE_ADMIN_PASSWORD` or `OPENGRIMOIRE_ADMIN_PASSWORD_HASH` — see `.env.example`.

@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import {
+  DASHBOARD_READ_KEY_FORBIDDEN_BODY,
+  hasDashboardReadKeyHeader,
+  isDashboardReadKeyAllowed,
+} from './lib/auth/dashboard-read-key-policy';
 import { isBlockedBrainMapStaticPath } from './lib/brain-map/static-path-guard';
 import { normalizeRequestPathname } from './lib/http/normalize-request-pathname';
 import { getRateLimitClientIp } from './lib/rate-limit/get-client-ip';
@@ -73,6 +78,16 @@ export function middleware(request: NextRequest) {
     return genericNotFound();
   }
   const { pathname } = normalized;
+
+  // Dashboard read key: allowlisted GET read routes only. Anywhere else (other methods, writes,
+  // alignment, admin, pages) a request carrying the header is refused before any handler runs,
+  // whatever its value, so the read key can never be mixed with or upgraded to another credential.
+  if (hasDashboardReadKeyHeader(request) && !isDashboardReadKeyAllowed(request.method, pathname)) {
+    return NextResponse.json(DASHBOARD_READ_KEY_FORBIDDEN_BODY, {
+      status: 403,
+      headers: { 'Cache-Control': 'private, no-store' },
+    });
+  }
 
   if (isTestDevRoute(pathname) && !testRoutesAllowedInThisDeployment()) {
     return new NextResponse(

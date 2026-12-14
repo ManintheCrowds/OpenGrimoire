@@ -15,6 +15,7 @@ All notable changes to OpenGrimoire are documented in this file. **Release caden
 
 ### Changed
 
+- **Runtime:** Pin Node.js to **22.24.0** (`.nvmrc`, GitHub Actions `node-version-file`, `Dockerfile` `node:22.24.0-alpine`) for the 2026-12-07 security release (17 CVEs, including high CVE-2026-143941, CVE-2026-143942, CVE-2026-143943, and CVE-2026-143948). `package.json` `engines` 22.x floor is `>=22.24.0 <23` (24.x and 26.x floors unchanged).
 - **Runtime:** Pin Node.js to **22.23.4** (`.nvmrc`, GitHub Actions `node-version-file`, `Dockerfile` `node:22.23.4-alpine`) for CVE-2026-111497. `package.json` `engines` accepts `>=22.23.4 <23`, `>=24.22.1 <25`, and `>=26.12.1 <27`. `engine-strict=true`.
 - **OG-OH-11:** All `/admin/*` pages show an **Operations** header subnav (moderation home, alignment, clarification, observability, controls); `/admin` adds an **Operations hub** callout linking the same destinations ([`Layout.tsx`](src/components/Layout.tsx), [`admin/page.tsx`](src/app/admin/page.tsx)).
 - **OG-OH-07:** Observability list table chips use shared class tokens in [`probeListChips.ts`](src/app/admin/observability/probeListChips.ts) (same visuals; `data-testid` unchanged).

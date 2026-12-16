@@ -56,6 +56,7 @@ const REQUIRED_IN_OPENAPI = [
   '/api/test-data/{dataset}',
   '/api/operator-probes/ingest',
   '/api/team/v1/status',
+  '/api/team/v1/handoffs',
   '/api/team/v1/state',
   '/api/team/v1/graph',
   '/api/team/v1/history',

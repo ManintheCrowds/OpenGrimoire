@@ -1,21 +1,24 @@
 # Team status collector (schema_version 1)
 
 OpenGrimoire keeps an append-only record of agent status so a dashboard can show one row per
-agent, a team graph and the full history. This is piece 1 of the team integration: roster and
-activity only. Handoffs (graph edges), routine runs and approvals come in later pieces.
+agent, a team graph and the full history. Piece 1 of the team integration covered roster and
+activity. Piece 3 adds handoffs, which become the graph edges. Routine runs and approvals come in
+later pieces.
 
 ## Endpoints
 
 | Route | Method | Gate | Purpose |
 | --- | --- | --- | --- |
 | `/api/team/v1/status` | POST | alignment write gate: `x-alignment-context-key` (503 when `ALIGNMENT_CONTEXT_API_SECRET` is unset) | Append one status record |
+| `/api/team/v1/handoffs` | POST | alignment write gate (same as status) | Append one handoff record (piece 3) |
 | `/api/team/v1/state` | GET | brain-map read gate: `x-brain-map-key`, operator session, or the dashboard read key `x-dashboard-read-key` (503 when `BRAIN_MAP_SECRET` is unset) | Latest record per agent |
-| `/api/team/v1/graph` | GET | brain-map read gate | Nodes (one per agent) and edges |
+| `/api/team/v1/graph` | GET | brain-map read gate | Nodes (one per agent) and edges (from handoffs) |
 | `/api/team/v1/history` | GET | brain-map read gate | Append-only records, newest first |
 
 Keys are read from headers only, never from the query string. The optional GET-only dashboard read
 key (`OPENGRIMOIRE_DASHBOARD_READ_KEY`, header `x-dashboard-read-key`) works on the three GET
-routes above. `POST /api/team/v1/status` answers 403 to it, even alongside the write key, and it
+routes above. `POST /api/team/v1/status` and `POST /api/team/v1/handoffs` answer 403 to it, even
+alongside the write key, and it
 never counts as an operator session. Per-bot write keys do not exist yet; see Known gaps.
 
 ## Record (POST body)
@@ -66,7 +69,7 @@ value is never echoed and no exception text is returned. Classes: `invalid_json`
 `field_not_allowed`, `missing_field`, `invalid_type`, `invalid_agent_id`, `invalid_state`,
 `invalid_timestamp`, `field_too_long`, `invalid_characters`, `contains_email`, `contains_ip`,
 `contains_url`, `contains_hostname`, `contains_path`, `contains_secret`, `invalid_pagination`,
-`storage_error` (500).
+`storage_error` (500). The handoffs route adds `invalid_kind` and `same_agent` (both 400).
 
 ## Responses
 
@@ -126,10 +129,38 @@ A null value always comes with a `source_missing` reason instead of a guess: `no
   "nodes": [
     { "id": "agent-alpha", "label": "agent-alpha", "type": "agent", "state": "working" }
   ],
-  "edges": [],
-  "source_missing": { "edges": "handoffs_not_collected" }
+  "edges": [
+    {
+      "source": "agent-alpha",
+      "target": "agent-beta",
+      "type": "brief",
+      "count": 2,
+      "last_at": "2026-12-03T06:20:00.000Z"
+    },
+    {
+      "source": "agent-gamma",
+      "target": "agent-alpha",
+      "type": "report",
+      "count": 1,
+      "last_at": "2026-12-03T07:05:00.000Z"
+    }
+  ],
+  "source_missing": null
 }
 ```
+
+Edges are built from handoff records, one edge per distinct (`from_agent_id`, `to_agent_id`,
+`kind`): `source` is the sender, `target` the receiver, `type` the kind, `count` how many handoffs
+of that kind went that way, and `last_at` the latest handoff time (`at`, not receive time). Edges
+are sorted by source, target, then kind. Labels are stored but not returned in the graph. With no
+handoffs, `edges` is `[]` and `source_missing.edges` is `no_handoff_records`.
+
+Nodes: every agent with a status record is a node (`label` = name), in the same order as
+`/state`. An agent that appears only as a handoff endpoint is added after them, sorted by
+`agent_id`, as `{ "id": <agent_id>, "label": <agent_id>, "type": "agent", "state": null,
+"source_missing": { "status": "no_status_record" } }`, so every edge endpoint is a node and a
+missing status is never guessed. If there are no nodes at all, `source_missing.nodes` is
+`no_status_records`.
 
 `GET /api/team/v1/history?limit=50&cursor=<next_cursor>&agent_id=<id>` returns
 `{ schema_version, generated_at, records: [...], next_cursor }`, newest first. Each record has the
@@ -138,10 +169,41 @@ on the last page.
 
 All read responses send `Cache-Control: private, no-store`.
 
+## Handoffs (piece 3)
+
+`POST /api/team/v1/handoffs` appends one handoff: metadata about one agent passing work to
+another. It never stores message text; there is no field for it.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `schema_version` | `1` | Optional; any other value is rejected |
+| `from_agent_id` | string | Required. Same rule and scanners as status `agent_id` |
+| `to_agent_id` | string | Required. Same rule; must differ from `from_agent_id` (`same_agent`) |
+| `kind` | `brief`, `review`, `build`, `security`, `report` or `other` | Required (`invalid_kind` otherwise) |
+| `at` | ISO 8601 with offset | Required. `Z` or `±hh:mm`; stored as UTC |
+| `label` | string or null | Optional short label; the same free-text rules as status (80 characters, one line, scanners) |
+
+Unknown fields (including `message`, `text` or `note`) are rejected with `unknown_field`. `source`
+in the body is `source_not_allowed`, and `resolved_by_andre_at` is `field_not_allowed`. The body
+is capped at 4 KiB (413 `body_too_large`). The server adds `id`, `seq`, `schema_version`, `source`
+(`manual`) and `received_at`, and answers 201 with `{ schema_version, record }`.
+
+Handoffs are append-only like status: no update or delete route, the repository exports only
+append and list functions, and SQLite triggers abort `UPDATE`, `DELETE` and `REPLACE` on
+`team_handoff_records`.
+
+```bash
+curl -s -X POST http://127.0.0.1:3001/api/team/v1/handoffs \
+  -H "content-type: application/json" -H "x-alignment-context-key: $ALIGNMENT_CONTEXT_API_SECRET" \
+  -d '{"from_agent_id":"agent-alpha","to_agent_id":"agent-beta","kind":"brief","at":"2026-12-03T00:20:00-06:00","label":"topic-one brief"}'
+```
+
 ## Box-side collector
 
 `scripts/team-collector.mjs` reads one local JSON file and POSTs each agent entry to
-`/api/team/v1/status` over loopback. It reads nothing else; in particular it never reads agent
+`/api/team/v1/status` over loopback. An input file may also carry a `handoffs` array, which is
+POSTed entry by entry to `/api/team/v1/handoffs` after the agents (with the same loopback check,
+key and fail-closed behaviour). It reads nothing else; in particular it never reads agent
 transcripts. Whatever writes the input file owns keeping it to short labels.
 
 ```bash
@@ -155,6 +217,10 @@ node scripts/team-collector.mjs --input docs/examples/team-status.example.json -
 
 # Send
 node scripts/team-collector.mjs --input docs/examples/team-status.example.json
+
+# Handoffs (or a file with both "agents" and "handoffs")
+node scripts/team-collector.mjs --input docs/examples/team-handoffs.example.json --dry-run
+node scripts/team-collector.mjs --input docs/examples/team-handoffs.example.json
 ```
 
 - `OPENGRIMOIRE_BASE_URL` defaults to `http://127.0.0.1:3001`. Only `127.0.0.0/8`, `::1` and
@@ -166,6 +232,10 @@ node scripts/team-collector.mjs --input docs/examples/team-status.example.json
 
 Input shape: `{ "schema_version": 1, "agents": [ <record>, ... ] }`, at most 200 entries. See
 [docs/examples/team-status.example.json](examples/team-status.example.json) (placeholder data).
+Handoffs: `{ "schema_version": 1, "handoffs": [ <handoff>, ... ] }`, at most 200; `agents` is
+optional when `handoffs` is present. See
+[docs/examples/team-handoffs.example.json](examples/team-handoffs.example.json). Output lines for
+handoffs read `handoff <from>-><to> -> <status>`.
 
 ### Loopback check
 
@@ -180,7 +250,10 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:3001/api/team/
 - **Per-bot write keys.** Writes use the shared alignment key. One write key per bot, with the
   writer bound to the key, comes later. Until then any write-key holder can post as any
   `agent_id`. (The GET-only dashboard read key exists; see Routes.)
-- **Handoffs.** Graph edges stay empty until piece 3.
+- **Handoffs are self-reported.** Any write-key holder can post a handoff between any two
+  `agent_id`s; there is no per-bot write key yet and no check that the sender exists.
+- **No handoff history route.** Handoffs are only readable as aggregated graph edges; individual
+  records and labels have no read route yet.
 - **Routine runs.** Only the `manual` route exists; `routine` is reserved.
 - **Approvals.** `resolved_by_andre_at` and any approval flow are a later piece and are rejected
   today.

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "handoffs": [
+    {
+      "from_agent_id": "agent-alpha",
+      "to_agent_id": "agent-beta",
+      "kind": "brief",
+      "at": "2026-12-03T00:20:00-06:00",
+      "label": "topic-one brief"
+    },
+    {
+      "from_agent_id": "agent-beta",
+      "to_agent_id": "agent-gamma",
+      "kind": "review",
+      "at": "2026-12-03T00:45:00-06:00"
+    },
+    {
+      "from_agent_id": "agent-gamma",
+      "to_agent_id": "agent-alpha",
+      "kind": "report",
+      "at": "2026-12-03T01:05:00-06:00",
+      "label": "topic-one report"
+    }
+  ]
+}

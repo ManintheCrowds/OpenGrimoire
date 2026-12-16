@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 
 /**
- * Fixed error classes for the team status API (/api/team/v1/*).
+ * Fixed error classes for the team API (/api/team/v1/*, status and handoffs).
  *
  * Every 4xx/5xx body from these routes is `{ error: <class>, field?: <field name> }`. A response
  * never carries the rejected value, raw exception text or a stack trace, so a bad record can't be
@@ -18,6 +18,8 @@ export const TEAM_ERROR_CLASSES = [
   'invalid_type',
   'invalid_agent_id',
   'invalid_state',
+  'invalid_kind',
+  'same_agent',
   'invalid_timestamp',
   'field_too_long',
   'invalid_characters',
@@ -44,6 +46,8 @@ const STATUS_BY_CLASS: Record<TeamErrorClass, number> = {
   invalid_type: 400,
   invalid_agent_id: 400,
   invalid_state: 400,
+  invalid_kind: 400,
+  same_agent: 400,
   invalid_timestamp: 400,
   field_too_long: 400,
   invalid_characters: 400,

@@ -404,7 +404,8 @@ export const openApiDocument = {
     '/api/team/v1/graph': {
       get: {
         summary: 'Team graph JSON (nodes keyed by agent_id, labelled by name)',
-        description: 'Edges are empty until handoffs are collected; source_missing.edges says so.',
+        description:
+          'Edges are handoff records (POST /api/team/v1/handoffs) aggregated per (from, to, kind): { source, target, type: kind, count, last_at }. With no handoffs, edges is [] and source_missing.edges is no_handoff_records. An agent that appears only as a handoff endpoint is a node with label = agent_id, state null and source_missing.status no_status_record.',
         security: [{ BrainMapKey: [] }, { OperatorSession: [] }, { DashboardReadKey: [] }],
         responses: {
           '200': { description: 'nodes + edges' },
@@ -423,6 +424,22 @@ export const openApiDocument = {
           '400': { description: 'invalid_pagination or invalid_agent_id' },
           '401': { description: 'Missing or wrong x-brain-map-key and no operator session' },
           '503': { description: 'BRAIN_MAP_SECRET not configured' },
+        },
+      },
+    },
+    '/api/team/v1/handoffs': {
+      post: {
+        summary: 'Append one team handoff record (piece 3, schema_version 1, append-only)',
+        description:
+          'Metadata only: from_agent_id, to_agent_id (agent_id rules, must differ), kind (brief|review|build|security|report|other), at (ISO 8601 with offset, stored UTC), optional label (80 chars, one line, scanned). No field for message text; unknown fields are rejected. source is server-set and rejected in the body; resolved_by_andre_at is rejected. Errors: { error: <fixed class>, field? }. See docs/TEAM_COLLECTOR.md.',
+        security: [{ AlignmentApiKey: [] }],
+        responses: {
+          '201': { description: 'Stored handoff with server-set source and received_at' },
+          '400': { description: 'Fixed error class (never echoes the value)' },
+          '401': { description: 'Missing or wrong x-alignment-context-key' },
+          '403': { description: 'Request carries the dashboard read key' },
+          '413': { description: 'body_too_large' },
+          '503': { description: 'ALIGNMENT_CONTEXT_API_SECRET not configured' },
         },
       },
     },

@@ -14,6 +14,14 @@ export const TEAM_STATUS_MAX_BODY_BYTES = 4096;
 /** Lowercase slug or UUID: letters, digits and hyphens, 1-64 chars, starting with a letter or digit. */
 const AGENT_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
+/**
+ * True for a team `agent_id`: the lowercase slug/UUID format above, including a canonical
+ * lowercase 8-4-4-4-12 hex UUID, and clear of the agent-id scanners (hyphenated IPs, secrets).
+ */
+export function isTeamAgentId(value: string): boolean {
+  return AGENT_ID.test(value) && scanTeamAgentId(value) === null;
+}
+
 /** ISO 8601 date-time with an explicit offset (`Z` or `+hh:mm` / `-hh:mm`). Naive times are refused. */
 const ISO_WITH_OFFSET =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;

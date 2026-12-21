@@ -182,7 +182,7 @@
 
 #### Prerequisites Installation
 ```bash
-# Install the Node.js release pinned in .nvmrc (22.23.4).
+# Install the Node.js release pinned in .nvmrc (22.24.0).
 # With nvm: nvm install && nvm use
 node --version
 

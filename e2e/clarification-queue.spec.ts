@@ -26,6 +26,12 @@ test.describe('Clarification queue', () => {
     await loginAsAdmin(page);
     await page.goto('/admin/clarification-queue');
     await expect(page.getByTestId('clarification-queue-page')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('clarification-advisory-notice')).toContainText(
+      'advisory only'
+    );
+    await expect(page.getByTestId('clarification-advisory-notice')).toContainText(
+      'explicit approval in chat'
+    );
     const item = page.getByTestId(`clarification-item-${id}`);
     await expect(item).toBeVisible({ timeout: 10000 });
     await expect(item.getByText('E2E: what should we verify?')).toBeVisible();

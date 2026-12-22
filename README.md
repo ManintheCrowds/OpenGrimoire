@@ -1,151 +1,116 @@
-# OpenGrimoire — Local-first context graph and Sync Session platform
+# OpenGrimoire
 
-OpenGrimoire is a local-first context graph and alignment workspace for human-to-agent collaboration. Its core workflow, Sync Session, is a structured virtual one-on-one that aligns intent, context, and constraints before execution. **Sync Session** submissions use `POST /api/survey` (survey rows in SQLite); **Alignment Context** is a separate surface—alignment items persisted and served via `/api/alignment-context` and the alignment CLI, not the form submit path.
+**Local-first context graph and human-agent alignment workspace.** Explore operator context in an interactive D3/Three.js graph (`/context-atlas`) and align intent, constraints, and handoffs through structured Sync Sessions—backed by static JSON and local SQLite with no hosted database required.
 
 [![CI](https://github.com/ManintheCrowds/OpenGrimoire/actions/workflows/ci.yml/badge.svg)](https://github.com/ManintheCrowds/OpenGrimoire/actions/workflows/ci.yml)
 
-**Product:** OpenGrimoire. **Package name:** `open-grimoire`. **GitHub:** [`ManintheCrowds/OpenGrimoire`](https://github.com/ManintheCrowds/OpenGrimoire). **Local clone folder:** use **`OpenGrimoire`** (recommended).
+![OpenGrimoire — Local-first context graph and Sync Session workspace](docs/assets/opengrimoire-opengraph-1280x640.png)
 
 ## Problem → Solution → Impact
 
-- **Problem:** Operator context (handoffs, decisions, daily notes) is scattered across markdown files; agents lack a navigable graph and a structured alignment surface before execution.
-- **Solution:** Static/brain-map JSON graph viewer, Sync Session intake, alignment-context API, and integration docs for harness + MCP hosts.
-- **Impact:** Inspectable local-first workspace—no hosted DB required for the graph file path; SQLite for survey/alignment on the dev server.
+- **Problem:** Operator context (handoffs, decisions, daily notes) is scattered across markdown files, leaving AI agents without a navigable graph or a structured alignment surface before execution.
+- **Solution:** A Next.js (App Router) + TypeScript workspace pairing a static-JSON D3/Three.js context graph viewer, a Sync Session intake UI, and secret-gated REST + CLI alignment endpoints.
+- **Impact:** Inspectable, local-first human-agent alignment—no hosted database required for the graph path, local SQLite for survey and alignment state, and full Vitest + Playwright verification.
 
-## Tech stack
+## Architecture
 
-Next.js (App Router), TypeScript, SQLite, D3/Three.js visualizations, Vitest, Playwright.
+![OpenGrimoire two-plane architecture: Next.js App Router, REST API routes, local SQLite, and static brain-map JSON](docs/assets/opengrimoire-two-plane-architecture.svg)
+
+![OpenGrimoire /context-atlas interactive graph showcase (synthetic demo data)](docs/assets/opengrimoire-context-atlas-showcase.png)
+
+**Tech stack:** Next.js (App Router), TypeScript, SQLite, D3 / Three.js, Vitest, Playwright.
+
+## Quick Start
+
+**Prerequisites:** Node.js 22.24.0 (see `.nvmrc`; `package.json` `engines` also accepts Node.js 24.24.0+ and 26.15.1+) and `npm`.
+
+```bash
+git clone https://github.com/ManintheCrowds/OpenGrimoire.git
+cd OpenGrimoire
+npm install
+cp .env.example .env.local
+npm run dev
+```
+
+In `.env.local`, set `OPENGRIMOIRE_SESSION_SECRET` and `OPENGRIMOIRE_ADMIN_PASSWORD` (or hash) for `/login` and `/admin/*`, plus `ALIGNMENT_CONTEXT_API_SECRET` and `BRAIN_MAP_SECRET` (those APIs return `503` until set; see [docs/AGENT_INTEGRATION.md](docs/AGENT_INTEGRATION.md)). On Windows PowerShell, chain commands with `;` instead of `&&`.
+
+### Local Demo Walkthrough
+
+1. **Open the app:** `http://localhost:3001` (dev server port `3001` per `package.json`).
+2. **Sync Session:** Visit `/operator-intake` (or legacy alias `/survey`) and submit a form—rows persist via `POST /api/survey` into local SQLite (`OPENGRIMOIRE_DB_PATH`).
+3. **Context Graph:** Visit `/context-atlas` (or `/brain-map`) to explore the D3/Three.js graph served from `GET /api/brain-map/graph` (`public/brain-map-graph.local.json` if present, otherwise `public/brain-map-graph.json`).
+4. **Operator Admin:** Sign in at `/login` and open `/admin/*` for moderation and operator controls.
+5. **Alignment Context API:** Separate from Sync Session submissions; agents read and write alignment items via `/api/alignment-context` and `node scripts/alignment-context-cli.mjs`.
 
 ## Key Concepts
 
 | Concept | Description |
 |---------|-------------|
 | **Context graph** | Co-access visualization across handoffs, daily notes, and decision-log derived paths |
-| **Brain-map** | D3/Three.js visualization of operator context; nodes from `.cursor/state` markdown |
-| **Handoff-derived nodes** | Graph nodes extracted from handoff files and daily notes via `build_brain_map.py` |
-| **Static JSON contract** | Graph data as JSON file (`brain-map-graph.json`); no database required |
-| **Sync Session (UX)** | User-facing alignment workflow for human-to-agent one-on-ones |
-| **Alignment Context (system)** | Alignment items via `/api/alignment-context` (distinct from survey submit; see agent docs) |
-
-## Context graph (SQLite / static JSON — no hosted DB required)
-
-- **Viewer:** `/context-atlas` (alias of the same UI as `/brain-map`). **Operator GUI map (actions + OpenHarness data path):** [docs/GUI_ACTION_MAP_BRAIN_MAP.md](docs/GUI_ACTION_MAP_BRAIN_MAP.md).
-- **Data:** `GET /api/brain-map/graph` reads **`public/brain-map-graph.local.json` when that file exists** (personal / vault merges; gitignored), otherwise `public/brain-map-graph.json`.
-- **Regenerate** (canonical script — **MiscRepos**, sibling of this repo under your GitHub folder):
-
-  ```bash
-  cd ../MiscRepos
-  python .cursor/scripts/build_brain_map.py
-  ```
-
-  **Which `build_brain_map.py`?** Use **[MiscRepos `.cursor/scripts/build_brain_map.py`](../MiscRepos/.cursor/scripts/build_brain_map.py)** for OpenGrimoire work: multi-root `CURSOR_STATE_DIRS`, vault roots, SCP screening, default output to `OpenGrimoire/public/brain-map-graph.local.json`. **[OpenHarness `scripts/build_brain_map.py`](../OpenHarness/scripts/build_brain_map.py)** is a smaller, portable copy for harness-only trees without those extras.
-
-  Optional env: `CURSOR_STATE_DIR` (one root), **`CURSOR_STATE_DIRS`** (merge several; use `;` on Windows or `,` between paths), **`CURSOR_STATE_DIR_LABELS`** (prefixes for `sessions` in JSON), **`BRAIN_MAP_VAULT_ROOTS`** / **`BRAIN_MAP_VAULT_LABELS`** (Obsidian/Foam vault roots; when vault roots are set and `BRAIN_MAP_OUTPUT` is unset, default output is `OpenGrimoire/public/brain-map-graph.local.json`), `BRAIN_MAP_OUTPUT`. CLI: repeated `--state-dir` / `--label`, **`--vault-root`** / **`--vault-label`** (see script `--help`). Example env for **OpenHarness + other state trees**: [`../MiscRepos/.cursor/brain-map.env.example`](../MiscRepos/.cursor/brain-map.env.example) (set vars then run the same `python` command from `MiscRepos`).
-
-- **Auth:** set `BRAIN_MAP_SECRET` on the server (from the environment or your vault; never commit it). **Required in every environment:** when it is unset, `/api/brain-map/*` returns 503 and serves nothing. Agents send it in the `x-brain-map-key` header (never in the URL); the in-app map signs in with the operator session cookie, so no key reaches the browser bundle. `NEXT_PUBLIC_BRAIN_MAP_SECRET` is no longer read. See [docs/security/NEXT_PUBLIC_AND_SECRETS.md](docs/security/NEXT_PUBLIC_AND_SECRETS.md).
-
-Full JSON contract: [docs/BRAIN_MAP_SCHEMA.md](docs/BRAIN_MAP_SCHEMA.md). **Tools, APIs, and how this relates to OpenHarness:** [docs/OPENGRIMOIRE_SYSTEMS_INVENTORY.md](docs/OPENGRIMOIRE_SYSTEMS_INVENTORY.md).
-
-### Wiki mirror (LLM-Wiki → `public/wiki`, read-only `/wiki`)
-
-OpenGrimoire can show a **one-way copy** of your vault’s `LLM-Wiki/` tree under `public/wiki`. This is **not** authoring — keep writing in Obsidian.
-
-**Single sync command** (PowerShell, from sibling **MiscRepos** — adjust paths):
-
-```powershell
-$env:OBSIDIAN_VAULT_ROOT = "D:/path/to/ObsidianVault"
-$env:OPENGRIMOIRE_WIKI_SYNC_OUT = "D:/path/to/OpenGrimoire/public/wiki"
-Set-Location D:/path/to/MiscRepos
-.\local-proto\scripts\Run-LlmWikiScheduledPipeline.ps1 -SyncOpenGrimoireWiki -SkipStagingImport -SkipLint
-```
-
-Then open **`http://localhost:3001/wiki`**. Full notes: [docs/WIKI_MIRROR.md](docs/WIKI_MIRROR.md).
-
-### Local-first notes
-
-The graph path is **static JSON + optional secret**—you can run the viewer without configuring a database for the graph file. Survey and alignment data use **local SQLite** on the server. For broader local-first patterns (sync, ownership, AI safety), see [Open Local First](https://openlocalfirst.org/) and optionally the sibling `local-first` workspace (`README.md`, `RESOURCES.md`, `AI_SECURITY.md`).
-
-### Future ingest hooks
-
-- **Watch:** debounced watcher on state markdown → rerun `build_brain_map.py`.
-- **SQLite:** optional merge/index step that still writes the same JSON shape for the UI.
+| **Brain-map** | D3/Three.js visualization of operator context; nodes generated from state markdown |
+| **Static JSON contract** | Graph data as a plain JSON file (`brain-map-graph.json`); no database required |
+| **Sync Session (UX)** | Structured human-to-agent alignment form (`POST /api/survey`, SQLite) |
+| **Alignment Context (system)** | Programmatic alignment items via `/api/alignment-context` and the alignment CLI |
 
 ## Routes (App Router)
 
 | Path | Purpose |
 |------|---------|
 | `/` | Home |
-| `/context-atlas`, `/brain-map` | Context graph (same UI) |
-| `/wiki` | **Read-only** LLM Wiki mirror from `public/wiki` (vault `LLM-Wiki/` stays SSOT; see [docs/WIKI_MIRROR.md](docs/WIKI_MIRROR.md)) |
-| `/operator-intake`, `/survey` | Sync Session form (`/survey` is legacy alias of the same UI) |
-| `/visualization` | D3 demos |
-| `/login`, `/admin/*` | Operator password + session cookie (see `.env.example`: `OPENGRIMOIRE_SESSION_SECRET`, `OPENGRIMOIRE_ADMIN_PASSWORD` or hash) |
+| `/context-atlas`, `/brain-map` | Interactive D3/Three.js context graph (same UI) |
+| `/operator-intake`, `/survey` | Sync Session intake form (`/survey` is legacy alias) |
+| `/wiki` | Read-only mirror from `public/wiki` (see [docs/WIKI_MIRROR.md](docs/WIKI_MIRROR.md)) |
+| `/visualization` | D3 visualization demos (Sankey, chord, constellation) |
+| `/login`, `/admin/*` | Operator login (session cookie) and admin controls |
 
-## Features (accurate)
+## Agents & APIs
 
-- D3 / Three.js visualizations (Sankey, chord, constellation, etc.).
-- Context graph from handoff/daily/decision-log derived paths.
-- Sync Session form posting to `POST /api/survey` (SQLite on the server).
-- Admin / theme controls after operator login.
-
-### Agents and APIs
-
-- **Start here:** [docs/AGENT_INTEGRATION.md](docs/AGENT_INTEGRATION.md) — **Quick reference** table at the top, then base URL, headers, survey read rules in production, CLI.
-- **Unified tool manifest (HTTP + MCP):** [docs/AGENT_TOOL_MANIFEST.md](docs/AGENT_TOOL_MANIFEST.md) · **Action tiers + curl:** [docs/agent/HARNESS_ACTION_TIERS.md](docs/agent/HARNESS_ACTION_TIERS.md).
-- **Normative HTTP contract:** [docs/ARCHITECTURE_REST_CONTRACT.md](docs/ARCHITECTURE_REST_CONTRACT.md) (strict public REST for domain entities; entity × HTTP × auth matrix).
-- **How to integrate:** [docs/agent/INTEGRATION_PATHS.md](docs/agent/INTEGRATION_PATHS.md), [docs/agent/ALIGNMENT_CONTEXT_API.md](docs/agent/ALIGNMENT_CONTEXT_API.md).
-- **Alignment CLI:** `node scripts/alignment-context-cli.mjs` — set `OPENGRIMOIRE_BASE_URL` (local dev: `http://localhost:3001`), `ALIGNMENT_CONTEXT_API_SECRET` (required: the server answers 503 on these routes until it is set, and the CLI sends it as `x-alignment-context-key`).
-- **Agent-native audit (gap report):** [docs/AGENT_NATIVE_AUDIT_OPENGRIMOIRE.md](docs/AGENT_NATIVE_AUDIT_OPENGRIMOIRE.md).
-- **Cross-cutting go-live (OA-FR-X):** [docs/plans/OA_FR_X_CROSS_CUTTING_GO_LIVE.md](docs/plans/OA_FR_X_CROSS_CUTTING_GO_LIVE.md) — Docker vs dev ports, env matrix, `npm run verify`, parity table.
-- **OpenGrimoire MVP (scope + audit + pack):** [docs/scope_opengrimoire_mvp_agent_native.md](docs/scope_opengrimoire_mvp_agent_native.md), [docs/audit/agent_native_opengrimoire_2026-03-24.md](docs/audit/agent_native_opengrimoire_2026-03-24.md), [docs/audit/OPENGRIMOIRE_MVP_EXECUTIVE_PACK_2026-03-24.md](docs/audit/OPENGRIMOIRE_MVP_EXECUTIVE_PACK_2026-03-24.md).
-- **Operator GUI runbook:** [docs/OPERATOR_GUI_RUNBOOK.md](docs/OPERATOR_GUI_RUNBOOK.md) · **Monitoring split:** [docs/MONITORING_OPENGRIMOIRE.md](docs/MONITORING_OPENGRIMOIRE.md).
-- **Contributing (API changes):** [CONTRIBUTING.md](CONTRIBUTING.md). **Changelog / releases:** [CHANGELOG.md](CHANGELOG.md), [GitHub Releases](https://github.com/ManintheCrowds/OpenGrimoire/releases). **Naming & URLs:** [docs/engineering/OPENGRIMOIRE_NAMING_AND_URLS.md](docs/engineering/OPENGRIMOIRE_NAMING_AND_URLS.md).
-
-## Quick start
-
-**Prerequisites:** Node.js 22.24.0 (see `.nvmrc`). `package.json` `engines` also accepts Node.js 24.24.0+ and 26.15.1+ on those major lines. npm.
-
-```bash
-cd OpenGrimoire   # e.g. Documents/GitHub/OpenGrimoire (sibling of MiscRepos, OpenHarness)
-npm install
-cp .env.example .env.local   # set OPENGRIMOIRE_SESSION_SECRET and OPENGRIMOIRE_ADMIN_PASSWORD (or hash) for `/login` and `/admin`. Also set `ALIGNMENT_CONTEXT_API_SECRET` and `BRAIN_MAP_SECRET`: the alignment and brain-map APIs answer 503 until they are set (see docs/AGENT_INTEGRATION.md).
-npm run dev
-```
-
-**Windows (PowerShell):** Use `;` not `&&` to chain commands, e.g. `Set-Location OpenGrimoire; npm run dev`.
-
-### One-path smoke (local demo)
-
-Follow this once after `npm run dev` so you have a **single runnable story** for newcomers (human-interactable MVP):
-
-1. **Open the app:** [http://localhost:3001](http://localhost:3001) (dev server uses port **3001** per `package.json`).
-2. **Sync Session (primary UX):** Go to **`/operator-intake`** (canonical) or **`/survey`** (legacy alias; same UI). Submit the form — responses persist via **`POST /api/survey`** into the local SQLite DB (`OPENGRIMOIRE_DB_PATH`, default under `data/` when configured).
-3. **Context graph:** Open **`/context-atlas`** or **`/brain-map`** (same viewer). The graph is served from **`GET /api/brain-map/graph`** using `public/brain-map-graph.local.json` if present, else `public/brain-map-graph.json`. To populate a richer graph from handoff/state markdown, run **`build_brain_map.py`** from sibling **MiscRepos** (see **Context graph** above).
-4. **Where to see operator data:** Sign in at **`/login`** (requires `.env.local` admin password + session secret), then use **`/admin/*`** for moderation and operator tools. Survey visualization and gated reads are documented in [docs/AGENT_INTEGRATION.md](docs/AGENT_INTEGRATION.md).
-5. **Alignment Context (system, separate from the Sync Session form):** Alignment items use **`/api/alignment-context`** and the alignment CLI — not the survey submit path. See [docs/agent/ALIGNMENT_CONTEXT_API.md](docs/agent/ALIGNMENT_CONTEXT_API.md).
-
-**Community copy (Discord / announcements):** Canonical taglines and a paste-ready post live in [docs/community/OPENGRIMOIRE_COMMUNITY_POST_2026-04-01.md](docs/community/OPENGRIMOIRE_COMMUNITY_POST_2026-04-01.md).
+- **Start here:** [docs/AGENT_INTEGRATION.md](docs/AGENT_INTEGRATION.md) — Quick reference table, base URL, auth headers, survey read rules, CLI
+- **Unified tool manifest (HTTP + MCP):** [docs/AGENT_TOOL_MANIFEST.md](docs/AGENT_TOOL_MANIFEST.md) · **Action tiers + curl:** [docs/agent/HARNESS_ACTION_TIERS.md](docs/agent/HARNESS_ACTION_TIERS.md)
+- **Normative HTTP contract:** [docs/ARCHITECTURE_REST_CONTRACT.md](docs/ARCHITECTURE_REST_CONTRACT.md)
+- **Integration & alignment:** [docs/agent/INTEGRATION_PATHS.md](docs/agent/INTEGRATION_PATHS.md) · [docs/agent/ALIGNMENT_CONTEXT_API.md](docs/agent/ALIGNMENT_CONTEXT_API.md)
+- **Alignment CLI:** `node scripts/alignment-context-cli.mjs` (set `OPENGRIMOIRE_BASE_URL` and `ALIGNMENT_CONTEXT_API_SECRET`, sent as `x-alignment-context-key`)
+- **Operator runbooks:** [docs/OPERATOR_GUI_RUNBOOK.md](docs/OPERATOR_GUI_RUNBOOK.md) · [docs/GUI_ACTION_MAP_BRAIN_MAP.md](docs/GUI_ACTION_MAP_BRAIN_MAP.md) · [docs/MONITORING_OPENGRIMOIRE.md](docs/MONITORING_OPENGRIMOIRE.md)
+- **Contributing & releases:** [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) · [GitHub Releases](https://github.com/ManintheCrowds/OpenGrimoire/releases)
 
 ## Scripts
 
 | Command | Description |
 |---------|-------------|
 | `npm run dev` | Development server (port 3001) |
-| `npm run clean` | Remove `.next` and `node_modules/.cache` (fixes chunk errors) |
+| `npm run clean` | Remove `.next` and `node_modules/.cache` |
 | `npm run dev:clean` | Clean then start dev server |
 | `npm run build` | Production build |
 | `npm run lint` | ESLint |
 | `npm run type-check` | `tsc --noEmit` |
 | `npm run test` | Vitest unit tests (`src/**/*.test.ts`) |
 | `npm run verify` | **Merge gate:** `lint` + `type-check` + `test` + `verify:capabilities` + `verify:openapi` + `verify:route-index` |
-| `npm run verify:e2e` | `verify` then Playwright (`test:e2e`; dev server started by Playwright config when needed) |
-| `npm run test:e2e` | Playwright (full `e2e/` suite) |
-| `npm run test:e2e:smoke` | Playwright smoke only: `e2e/smoke.spec.ts` (`/` + `/context-atlas`). Uses `PLAYWRIGHT_BASE_URL` when set; defaults to `http://localhost:3001` (see `playwright.config.ts`). |
-| `npm run test:maestro` | Maestro mobile smoke (optional; requires [Maestro](https://maestro.mobile.dev/) CLI) |
+| `npm run verify:e2e` | `verify` then Playwright (`test:e2e`) |
+| `npm run test:e2e` | Full Playwright `e2e/` suite |
+| `npm run test:e2e:smoke` | Playwright smoke (`/` + `/context-atlas`, defaults to `http://localhost:3001`) |
+| `npm run test:maestro` | Optional Maestro mobile smoke (requires [Maestro](https://maestro.mobile.dev/) CLI) |
 
-**CI:** Run **`npm run verify`** (and optionally **`npm run verify:e2e`**) locally or in your own pipeline; an in-repo `.github/workflows/` tree may or may not be present depending on checkout—see [docs/plans/OA_FR_X_CROSS_CUTTING_GO_LIVE.md](docs/plans/OA_FR_X_CROSS_CUTTING_GO_LIVE.md) §4 and [docs/engineering/DEPLOY_AND_VERIFY.md](docs/engineering/DEPLOY_AND_VERIFY.md).
+<details>
+<summary><strong>Context Graph Generation, Auth &amp; Optional Vault / Wiki Mirror Setup</strong></summary>
 
-**Tagged releases:** See [RELEASING.md](RELEASING.md) (`verify`, E2E, optional Maestro).
+### Generating `brain-map-graph.json`
+
+- **Portable generator (public):** [OpenHarness `scripts/build_brain_map.py`](https://github.com/ManintheCrowds/OpenHarness/blob/main/scripts/build_brain_map.py) builds the graph JSON from harness state markdown. Multi-root and vault-merging setups can also pass `CURSOR_STATE_DIR`, `CURSOR_STATE_DIRS`, `CURSOR_STATE_DIR_LABELS`, `BRAIN_MAP_VAULT_ROOTS`, `BRAIN_MAP_VAULT_LABELS`, and `BRAIN_MAP_OUTPUT` (or CLI flags `--state-dir`, `--label`, `--vault-root`, `--vault-label`) when using an extended local workspace script.
+- **Data resolution:** `GET /api/brain-map/graph` reads `public/brain-map-graph.local.json` when present (gitignored for personal/vault merges), otherwise `public/brain-map-graph.json`.
+- **Auth:** Set `BRAIN_MAP_SECRET` on the server (never commit it). When unset, `/api/brain-map/*` returns `503`. Agents send `x-brain-map-key` in the request header (never in the URL); the in-app map uses the operator session cookie, so no key reaches the browser bundle. `NEXT_PUBLIC_BRAIN_MAP_SECRET` is no longer read. See [docs/security/NEXT_PUBLIC_AND_SECRETS.md](docs/security/NEXT_PUBLIC_AND_SECRETS.md).
+- **Schema & inventory:** [docs/BRAIN_MAP_SCHEMA.md](docs/BRAIN_MAP_SCHEMA.md) · [docs/OPENGRIMOIRE_SYSTEMS_INVENTORY.md](docs/OPENGRIMOIRE_SYSTEMS_INVENTORY.md).
+
+### Optional Read-Only Wiki Mirror (`/wiki`)
+
+OpenGrimoire can serve a one-way, read-only mirror of an external markdown vault's `LLM-Wiki/` tree under `public/wiki` (authoring stays in Obsidian or your editor). Configure `OBSIDIAN_VAULT_ROOT` and `OPENGRIMOIRE_WIKI_SYNC_OUT` in your local sync script, then open `http://localhost:3001/wiki`. Full setup: [docs/WIKI_MIRROR.md](docs/WIKI_MIRROR.md).
+
+### Local-First Notes &amp; Future Ingest Hooks
+
+- Graph reads use static JSON + optional server secret; survey and alignment state use local SQLite. See [Open Local First](https://openlocalfirst.org/).
+- Planned ingest hooks: debounced file watcher to rebuild `brain-map-graph.json`, and optional SQLite index merge emitting the same JSON contract.
+- Additional project docs: [docs/AGENT_NATIVE_AUDIT_OPENGRIMOIRE.md](docs/AGENT_NATIVE_AUDIT_OPENGRIMOIRE.md), [docs/plans/OA_FR_X_CROSS_CUTTING_GO_LIVE.md](docs/plans/OA_FR_X_CROSS_CUTTING_GO_LIVE.md), [docs/engineering/DEPLOY_AND_VERIFY.md](docs/engineering/DEPLOY_AND_VERIFY.md), [RELEASING.md](RELEASING.md), [docs/engineering/OPENGRIMOIRE_NAMING_AND_URLS.md](docs/engineering/OPENGRIMOIRE_NAMING_AND_URLS.md).
+
+</details>
 
 ## Roadmap
 

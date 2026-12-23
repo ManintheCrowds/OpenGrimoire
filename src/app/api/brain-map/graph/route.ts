@@ -75,7 +75,7 @@ export async function GET(request: Request) {
     });
   } catch {
     return NextResponse.json(
-      { error: 'Graph not found. Run: python .cursor/scripts/build_brain_map.py' },
+      { error: 'Graph not found. Run: npm run graph:build' },
       { status: 404 }
     );
   }

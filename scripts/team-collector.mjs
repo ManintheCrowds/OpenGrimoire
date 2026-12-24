@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Box-side team collector: read a local JSON status file and POST one record per agent to
- * OpenGrimoire's append-only team status route over loopback.
+ * OpenGrimoire's append-only team status route over loopback. Since piece 3, an input file may
+ * also carry `handoffs`, which are POSTed one by one to the append-only handoffs route.
  *
  * It reads only the --input file. It never reads agent transcripts, chat logs or any other
  * source; whatever produces the input file is responsible for writing short placeholder-safe
@@ -16,6 +17,8 @@
  *
  * Input shape (schema_version 1), see docs/TEAM_COLLECTOR.md:
  *   { "schema_version": 1, "agents": [ { "agent_id": "agent-alpha", "name": "agent-alpha", ... } ] }
+ *   or, for handoffs (agents optional then):
+ *   { "schema_version": 1, "handoffs": [ { "from_agent_id": "agent-alpha", "to_agent_id": "agent-beta", "kind": "brief", "at": "..." } ] }
  *
  * Exit codes: 0 all records accepted (or dry run OK), 1 one or more records rejected,
  * 2 usage, input or configuration error (nothing sent).
@@ -23,6 +26,7 @@
 import fs from 'node:fs';
 
 const ROUTE = '/api/team/v1/status';
+const HANDOFFS_ROUTE = '/api/team/v1/handoffs';
 const AGENT_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const MAX_AGENTS = 200;
 
@@ -69,9 +73,25 @@ function loadInput(file) {
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) usage('input must be a JSON object');
   if (parsed.schema_version !== 1) usage('input schema_version must be 1');
+  const hasHandoffs = parsed.handoffs !== undefined;
+  if (hasHandoffs && !Array.isArray(parsed.handoffs)) usage('input.handoffs must be an array');
+  if (parsed.agents === undefined && hasHandoffs) parsed.agents = [];
   if (!Array.isArray(parsed.agents)) usage('input.agents must be an array');
   if (parsed.agents.length > MAX_AGENTS) usage(`input.agents has more than ${MAX_AGENTS} entries`);
-  return parsed.agents;
+  const handoffs = hasHandoffs ? parsed.handoffs : [];
+  if (handoffs.length > MAX_AGENTS) usage(`input.handoffs has more than ${MAX_AGENTS} entries`);
+  return { agents: parsed.agents, handoffs };
+}
+
+/** Label for handoff output lines: `from->to` when both are valid slugs, otherwise the index. */
+function handoffLabel(entry, index) {
+  const e = entry && typeof entry === 'object' ? entry : {};
+  return typeof e.from_agent_id === 'string' &&
+    AGENT_ID.test(e.from_agent_id) &&
+    typeof e.to_agent_id === 'string' &&
+    AGENT_ID.test(e.to_agent_id)
+    ? `handoff ${e.from_agent_id}->${e.to_agent_id}`
+    : `handoff #${index}`;
 }
 
 /** Label for output lines: the agent_id when it is a valid slug, otherwise the entry index. */
@@ -87,44 +107,56 @@ async function main() {
   const key = (process.env.ALIGNMENT_CONTEXT_API_SECRET || '').trim();
   if (!key && !args.dryRun) usage('ALIGNMENT_CONTEXT_API_SECRET is not set');
 
-  const agents = loadInput(args.input);
+  const { agents, handoffs } = loadInput(args.input);
+  const total = agents.length + handoffs.length;
+  const host = new URL(base).host;
   if (args.dryRun) {
-    console.log(`team-collector: dry run OK (${agents.length} record(s), target ${new URL(base).host}${ROUTE})`);
+    const target = handoffs.length ? `${host}${ROUTE} and ${host}${HANDOFFS_ROUTE}` : `${host}${ROUTE}`;
+    const counts = handoffs.length
+      ? `${agents.length} record(s), ${handoffs.length} handoff(s)`
+      : `${agents.length} record(s)`;
+    console.log(`team-collector: dry run OK (${counts}, target ${target})`);
     return;
   }
 
   let failed = 0;
-  for (const [index, entry] of agents.entries()) {
-    const name = label(entry, index);
-    // Each entry is sent as written; the server sets `source` and rejects it in the body.
-    const body = { schema_version: 1, ...(entry && typeof entry === 'object' ? entry : {}) };
-    let status = 0;
-    let errorClass = '';
-    let field = '';
-    try {
-      const res = await fetch(`${base}${ROUTE}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-alignment-context-key': key },
-        body: JSON.stringify(body),
-        redirect: 'error',
-      });
-      status = res.status;
-      if (!res.ok) {
-        const json = await res.json().catch(() => ({}));
-        errorClass = typeof json.error === 'string' && /^[a-z_]{1,40}$/.test(json.error) ? json.error : '';
-        field = typeof json.field === 'string' && /^[a-z_.]{1,40}$/.test(json.field) ? json.field : '';
+  const batches = [
+    { route: ROUTE, entries: agents, name: label },
+    { route: HANDOFFS_ROUTE, entries: handoffs, name: handoffLabel },
+  ];
+  for (const batch of batches) {
+    for (const [index, entry] of batch.entries.entries()) {
+      const name = batch.name(entry, index);
+      // Each entry is sent as written; the server sets `source` and rejects it in the body.
+      const body = { schema_version: 1, ...(entry && typeof entry === 'object' ? entry : {}) };
+      let status = 0;
+      let errorClass = '';
+      let field = '';
+      try {
+        const res = await fetch(`${base}${batch.route}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-alignment-context-key': key },
+          body: JSON.stringify(body),
+          redirect: 'error',
+        });
+        status = res.status;
+        if (!res.ok) {
+          const json = await res.json().catch(() => ({}));
+          errorClass = typeof json.error === 'string' && /^[a-z_]{1,40}$/.test(json.error) ? json.error : '';
+          field = typeof json.field === 'string' && /^[a-z_.]{1,40}$/.test(json.field) ? json.field : '';
+        }
+      } catch {
+        errorClass = 'network_error';
       }
-    } catch {
-      errorClass = 'network_error';
-    }
-    if (status === 201) {
-      console.log(`team-collector: ${name} -> 201`);
-    } else {
-      failed += 1;
-      console.log(`team-collector: ${name} -> ${status || 'no response'} ${errorClass}${field ? ` (${field})` : ''}`.trim());
-    }
+      if (status === 201) {
+        console.log(`team-collector: ${name} -> 201`);
+      } else {
+        failed += 1;
+        console.log(`team-collector: ${name} -> ${status || 'no response'} ${errorClass}${field ? ` (${field})` : ''}`.trim());
+      }
   }
-  console.log(`team-collector: ${agents.length - failed} accepted, ${failed} rejected`);
+  }
+  console.log(`team-collector: ${total - failed} accepted, ${failed} rejected`);
   if (failed) process.exitCode = 1;
 }
 

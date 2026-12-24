@@ -246,6 +246,34 @@ function runBootstrap(sqlite: Database.Database) {
       BEFORE INSERT ON team_status_records
       WHEN EXISTS (SELECT 1 FROM team_status_records WHERE id = NEW.id OR seq = NEW.seq)
       BEGIN SELECT RAISE(ABORT, 'team_status_records is append-only'); END;
+
+    -- Team handoffs (piece 3, schema_version 1): append-only metadata about one agent passing
+    -- work to another. Same protection as team_status_records: UPDATE, DELETE and any insert
+    -- that would collide with an existing id or seq (REPLACE) abort.
+    CREATE TABLE IF NOT EXISTS team_handoff_records (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      id TEXT NOT NULL UNIQUE,
+      schema_version INTEGER NOT NULL,
+      from_agent_id TEXT NOT NULL,
+      to_agent_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      label TEXT,
+      occurred_at TEXT NOT NULL,
+      source TEXT NOT NULL,
+      received_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_team_handoff_records_edge
+      ON team_handoff_records(from_agent_id, to_agent_id, kind);
+    CREATE TRIGGER IF NOT EXISTS team_handoff_records_no_update
+      BEFORE UPDATE ON team_handoff_records
+      BEGIN SELECT RAISE(ABORT, 'team_handoff_records is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS team_handoff_records_no_delete
+      BEFORE DELETE ON team_handoff_records
+      BEGIN SELECT RAISE(ABORT, 'team_handoff_records is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS team_handoff_records_no_replace
+      BEFORE INSERT ON team_handoff_records
+      WHEN EXISTS (SELECT 1 FROM team_handoff_records WHERE id = NEW.id OR seq = NEW.seq)
+      BEGIN SELECT RAISE(ABORT, 'team_handoff_records is append-only'); END;
   `);
 
   const hasHarnessProfileColumn = sqlite

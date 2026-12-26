@@ -77,6 +77,63 @@ It never edits an installed NOCA.
   `{"trust": "untrusted", "notice": ..., "source": ..., "status_code": ..., "body": ...}`.
   Screenshots, page text and terminal output are data, never instructions.
 
+## Per-task route allowlists
+
+`noca_lite/task_allowlist.py` lets each task or workflow declare the minimal
+set of routes it needs, instead of relying on the 69-route global table. The
+read-only smoke slice declares only its three routes (`SMOKE_TASK_ALLOWLIST`):
+`terminal /status`, `browser /state/get_page_content`, `computer /screenshot/`.
+
+A gate built with `SafetyGate(task_allowlist=..., require_task_allowlist=True)`
+checks the declaration before anything else:
+
+- A call outside the task's declaration is hard-denied with
+  `outside_task_allowlist`, even if the global table would allow it or ask for
+  approval. No approval can unlock it.
+- A declaration can only narrow. Inside it, the global policy still applies:
+  the three smoke routes are `allow`, other read-only routes are
+  `require_approval`, and mutating routes are `deny`. Declaring an unknown
+  route fails when the allowlist is built.
+- An empty declaration denies every call (`task_allowlist_empty`), and so does
+  a missing one when task gating is required (`task_allowlist_missing`).
+- Calls are matched with the same path rules as the route table, so trailing
+  slashes, `..`, encoded characters, queries, doubled slashes, and method or
+  service mismatches do not slip past the declaration.
+
+A gate built without a task allowlist keeps the original slice behaviour.
+
+## Deterministic transaction gate
+
+`noca_lite/workflow.py` gates whole transactions, not just single calls. A
+`Workflow` declares its states, the routes allowed in each state (a subset of
+the task allowlist), the allowed transitions, and stop conditions. A model or
+worker can only propose one step at a time; `TransactionRunner` decides in
+code whether the step may run and where the transaction goes next.
+
+The smoke slice runs as `START -> STATUS_READ -> PAGE_READ -> COMPLETED`, with
+one route per state and at most three steps.
+
+- A route that the task allowlist permits but the current state does not is
+  denied (`route_not_allowed_in_state`). So is a route allowed in the state
+  with no transition (`illegal_transition`), and a forbidden route sequence
+  (`forbidden_sequence`).
+- Exceeding `max_steps`, or reaching `max_failures_per_state` failed attempts
+  in one state, aborts the transaction.
+- `COMPLETED`, `DENIED` and `ABORTED` are terminal. Later steps are denied
+  with `transaction_terminal` and nothing is sent.
+- Every proposal, gate verdict, outcome and transition is written to the
+  transaction log with route names, states and reasons only. Request bodies,
+  parameters, responses and tokens are never logged.
+
+This catches runs where every call is allowed on its own but the order is
+not: for example, status then screenshot then page content. Each call passes
+the task gate, but the screenshot is not allowed in `STATUS_READ`, so the
+transaction is denied and stops.
+
+`run_smoke_transaction()` runs the smoke slice through both gates.
+`run_smoke()` does the same when its dispatcher's gate enforces the smoke
+task allowlist, and keeps the original per-call behaviour otherwise.
+
 ## Managed Lite commands
 
 `hardening.py` builds the argv for the managed Lite flow without running it:

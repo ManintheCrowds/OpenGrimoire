@@ -45,7 +45,7 @@ Each row: **name**, **tier**, **doc / contract link** (see matrix for auth).
 
 MCP tools are **not** served by this app. They are configured in the Cursor host (multi-root workspace) and documented in the **MiscRepos** capability map.
 
-**There is no `mcp-server/` package directory in this repository.** Older plans or drafts sometimes assumed an in-tree MCP server tree; canonical guidance is **this manifest**, [`GET /api/capabilities`](../src/app/api/capabilities/route.ts), and the optional stub at [`scripts/mcp-opengrimoire/README.md`](../scripts/mcp-opengrimoire/README.md) (thin wrappers only).
+**There is no `mcp-server/` package directory in this repository.** A thin stdio MCP server lives at [`scripts/mcp-opengrimoire/server.mjs`](../scripts/mcp-opengrimoire/server.mjs) (`npm run mcp:opengrimoire`) and maps tools 1:1 to existing HTTP routes. Canonical HTTP guidance remains **this manifest** and [`GET /api/capabilities`](../src/app/api/capabilities/route.ts). Usage: [`scripts/mcp-opengrimoire/README.md`](../scripts/mcp-opengrimoire/README.md).
 
 | Name | Tier | Documentation |
 |------|------|----------------|

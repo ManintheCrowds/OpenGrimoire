@@ -97,6 +97,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends bubblewrap util-linux
 
+      - name: Allow unshare to create user namespaces
+        run: |
+          # Ubuntu restricts unprivileged user namespaces through AppArmor.
+          # Grant an exception only to /usr/bin/unshare on this CI runner.
+          if [ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' 'profile jmri-adapter-ci-unshare /usr/bin/unshare flags=(unconfined) {' '  userns,' '}' | sudo tee /etc/apparmor.d/jmri-adapter-ci-unshare >/dev/null
+            sudo apparmor_parser -r /etc/apparmor.d/jmri-adapter-ci-unshare
+          fi
+
       - name: jMRI adapter tests
         working-directory: experiments/jmri-adapter
         run: python -m pytest -q

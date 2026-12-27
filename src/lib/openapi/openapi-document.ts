@@ -388,6 +388,192 @@ export const openApiDocument = {
         },
       },
     },
+    '/api/bots': {
+      "get": {
+        "summary": "List bot profiles joined with latest team status",
+        "description": "Authenticated operator view. Public or demo consumers must request visibility=public. See docs/BOTS_INTAKE.md.",
+        "security": [
+          {
+            "BrainMapKey": []
+          },
+          {
+            "OperatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "lane",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "builder",
+                "scout",
+                "security",
+                "creative",
+                "ops",
+                "pm",
+                "necromancer",
+                "research",
+                "personal",
+                "other"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "idle",
+                "blocked",
+                "sleeping",
+                "stale",
+                "offline"
+              ]
+            }
+          },
+          {
+            "name": "has_pending_approvals",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "visibility",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "private",
+                "public"
+              ]
+            }
+          },
+          {
+            "name": "provenance",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "live",
+                "synthetic",
+                "seed"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bot data JSON"
+          },
+          "400": {
+            "description": "invalid_filter or invalid_agent_id"
+          },
+          "401": {
+            "description": "Missing or wrong read credentials"
+          },
+          "403": {
+            "description": "Dashboard read key or non-loopback host refused"
+          },
+          "503": {
+            "description": "BRAIN_MAP_SECRET not configured"
+          }
+        }
+      }
+    },
+    '/api/bots/heartbeat': {
+      "post": {
+        "summary": "Append an advisory bot profile (idempotent, append-only)",
+        "description": "Strict body described by docs/schemas/familiar-heartbeat.v1.json; maximum 16384 raw bytes. Visibility defaults to private.",
+        "security": [
+          {
+            "AlignmentApiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Idempotent replay; existing record"
+          },
+          "201": {
+            "description": "Appended profile record"
+          },
+          "400": {
+            "description": "Fixed error class (never echoes the value)"
+          },
+          "401": {
+            "description": "Missing or wrong x-alignment-context-key"
+          },
+          "403": {
+            "description": "Dashboard read key or non-loopback host refused"
+          },
+          "409": {
+            "description": "heartbeat_id reused with different content"
+          },
+          "413": {
+            "description": "body_too_large"
+          },
+          "503": {
+            "description": "ALIGNMENT_CONTEXT_API_SECRET not configured"
+          }
+        }
+      }
+    },
+    '/api/bots/{id}': {
+      "get": {
+        "summary": "Get one bot profile joined with latest team status",
+        "security": [
+          {
+            "BrainMapKey": []
+          },
+          {
+            "OperatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bot data JSON"
+          },
+          "400": {
+            "description": "invalid_filter or invalid_agent_id"
+          },
+          "401": {
+            "description": "Missing or wrong read credentials"
+          },
+          "403": {
+            "description": "Dashboard read key or non-loopback host refused"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "503": {
+            "description": "BRAIN_MAP_SECRET not configured"
+          }
+        }
+      }
+    },
     '/api/team/v1/state': {
       get: {
         summary: 'Team state: latest status row per agent (schema_version 1)',

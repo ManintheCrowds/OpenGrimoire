@@ -205,6 +205,11 @@ describe('scripts/mcp-opengrimoire stdio server', () => {
           res.end(JSON.stringify({ item: { id: ITEM_ID, status: 'answered' } }));
           return;
         }
+        if (req.url?.startsWith('/api/bots')) {
+          res.statusCode = req.method === 'POST' ? 201 : 200;
+          res.end(JSON.stringify({ ok: true }));
+          return;
+        }
         res.statusCode = 404;
         res.end(JSON.stringify({ error: 'Not found' }));
       });
@@ -241,7 +246,7 @@ describe('scripts/mcp-opengrimoire stdio server', () => {
     expect(stderr).not.toContain(ALIGNMENT_SECRET);
   });
 
-  it('round-trips initialize, tools/list, and tools/call across the nine HTTP tools', async () => {
+  it('round-trips initialize, tools/list, and tools/call across the existing HTTP tools', async () => {
     client = new McpStdioClient({
       OPENGRIMOIRE_BASE_URL: base,
       ALIGNMENT_CONTEXT_API_SECRET: ALIGNMENT_SECRET,
@@ -276,6 +281,9 @@ describe('scripts/mcp-opengrimoire stdio server', () => {
       'clarification_requests_get',
       'clarification_requests_create',
       'clarification_requests_patch',
+      'bots_list',
+      'bots_get',
+      'bots_heartbeat',
     ]);
     expect(tools.every((t) => t.inputSchema.type === 'object')).toBe(true);
 
@@ -353,6 +361,47 @@ describe('scripts/mcp-opengrimoire stdio server', () => {
     expect(client.stdout).not.toContain(BRAIN_SECRET);
     expect(client.stderr).not.toContain(ALIGNMENT_SECRET);
     expect(client.stderr).not.toContain(BRAIN_SECRET);
+  });
+
+  it('round-trips the Bestiary tools with separate read and write credentials', async () => {
+    client = new McpStdioClient({
+      OPENGRIMOIRE_BASE_URL: base,
+      ALIGNMENT_CONTEXT_API_SECRET: ALIGNMENT_SECRET,
+      BRAIN_MAP_SECRET: BRAIN_SECRET,
+    });
+    const heartbeat = { bot_id: 'demo-builder', name: 'Demo Builder', lane: 'builder' };
+    const calls = [
+      { name: 'bots_heartbeat', arguments: heartbeat },
+      { name: 'bots_list', arguments: { lane: 'builder', status: 'active', has_pending_approvals: false, visibility: 'public' } },
+      { name: 'bots_get', arguments: { id: 'demo-builder' } },
+    ];
+    for (const call of calls) {
+      const res = await client.request('tools/call', call);
+      expect((res.result as { isError?: boolean }).isError).toBeUndefined();
+    }
+    expect(captured.map((c) => c.method + ' ' + c.url)).toEqual([
+      'POST /api/bots/heartbeat',
+      'GET /api/bots?lane=builder&status=active&has_pending_approvals=false&visibility=public',
+      'GET /api/bots/demo-builder',
+    ]);
+    expect(captured[0]).toMatchObject({ alignmentKey: ALIGNMENT_SECRET, brainKey: undefined });
+    expect(JSON.parse(captured[0].body)).toEqual(heartbeat);
+    for (const c of captured.slice(1)) {
+      expect(c).toMatchObject({ brainKey: BRAIN_SECRET, alignmentKey: undefined });
+    }
+
+    const invalid = [
+      { name: 'bots_get', arguments: { id: '../demo' } },
+      { name: 'bots_get', arguments: { id: 'UPPER' } },
+      { name: 'bots_list', arguments: { unknown: 'value' } },
+      { name: 'bots_list', arguments: { has_pending_approvals: 'yes' } },
+      { name: 'bots_heartbeat', arguments: { ...heartbeat, current_work: 'x'.repeat(16384) } },
+    ];
+    for (const call of invalid) {
+      const res = await client.request('tools/call', call);
+      expect((res.result as { isError?: boolean }).isError).toBe(true);
+    }
+    expect(captured).toHaveLength(3);
   });
 
   it('propagates HTTP errors without leaking secrets', async () => {

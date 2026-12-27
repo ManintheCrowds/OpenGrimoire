@@ -73,6 +73,15 @@ function genericNotFound(): NextResponse {
 }
 
 export function middleware(request: NextRequest) {
+  const response = handleMiddleware(request);
+  const pathname = request.nextUrl.pathname;
+  if (pathname === '/api/bots' || pathname.startsWith('/api/bots/')) {
+    response.headers.set('Cache-Control', 'private, no-store');
+  }
+  return response;
+}
+
+function handleMiddleware(request: NextRequest) {
   const normalized = normalizeRequestPathname(request.nextUrl.pathname);
   if (!normalized.ok) {
     return genericNotFound();

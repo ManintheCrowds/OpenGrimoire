@@ -40,6 +40,9 @@ Where there is no stable API for a user action, use **Playwright** (CI truth), *
 | `clarification_requests_get` | `GET /api/clarification-requests/:id` |
 | `clarification_requests_create` | `POST /api/clarification-requests` |
 | `clarification_requests_patch` | `PATCH /api/clarification-requests/:id` |
+| `bots_list` | `GET /api/bots` |
+| `bots_get` | `GET /api/bots/:id` |
+| `bots_heartbeat` | `POST /api/bots/heartbeat` |
 
 Pass through the same headers as the HTTP routes (`x-alignment-context-key`, `x-brain-map-key`, and `x-clarification-queue-key` when `CLARIFICATION_QUEUE_API_SECRET` is set). Secrets come from the environment. Default origin is `http://127.0.0.1:3001`; non-loopback hosts require `OPENGRIMOIRE_MCP_ALLOW_REMOTE=1`, and URLs with embedded credentials are refused.
 

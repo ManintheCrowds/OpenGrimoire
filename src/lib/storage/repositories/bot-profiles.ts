@@ -1,0 +1,232 @@
+import { createHash, randomUUID } from 'crypto';
+import { and, desc, eq, sql } from 'drizzle-orm';
+import { getDb, getSqlite } from '@/db/client';
+import { botProfileRecords } from '@/db/schema';
+import {
+  canonicalProfile,
+  validateStoredBotProfile,
+  type BotProfile,
+  type ValidatedHeartbeat,
+} from '@/lib/bots/schema';
+
+/**
+ * Append-only Bestiary profiles. Updates are always refused by triggers. The sole deletion path
+ * is pruneExpiredBotProfiles, which removes records older than 90 days.
+ */
+export const BOT_PROFILE_RETENTION_DAYS = 90;
+const RETENTION_MS = BOT_PROFILE_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+
+type Row = typeof botProfileRecords.$inferSelect;
+
+export type BotProfileRecord = {
+  seq: number;
+  id: string;
+  bot_id: string;
+  received_at: string;
+  heartbeat_id: string | null;
+  /** null when the stored row fails re-validation. */
+  profile: BotProfile | null;
+};
+
+export class BotProfileConflictError extends Error {
+  constructor() {
+    super('heartbeat_conflict');
+  }
+}
+
+export function botProfileRetentionCutoff(now: Date = new Date()): string {
+  if (!Number.isFinite(now.getTime())) throw new Error('invalid retention clock');
+  return new Date(now.getTime() - RETENTION_MS).toISOString();
+}
+
+function decode(row: Row): BotProfileRecord {
+  let profile: BotProfile | null = null;
+  try {
+    const parsed = validateStoredBotProfile({
+      schema_version: row.schemaVersion,
+      bot_id: row.botId,
+      name: row.name,
+      lane: row.lane,
+      current_work: row.currentWork,
+      active_routines_count: row.activeRoutinesCount,
+      open_prs: JSON.parse(row.openPrsJson),
+      pending_approvals: JSON.parse(row.pendingApprovalsJson),
+      recent_trophies: JSON.parse(row.recentTrophiesJson),
+      skills: JSON.parse(row.skillsJson),
+      handoff_targets: JSON.parse(row.handoffTargetsJson),
+      usage_hint: row.usageHintJson === null ? null : JSON.parse(row.usageHintJson),
+      sprite_ref: row.spriteRef,
+      provenance: row.provenance,
+      visibility: row.visibility,
+      last_seen_at: row.lastSeenAt,
+    });
+    if (parsed.ok && Number.isFinite(Date.parse(row.receivedAt))) profile = parsed.value.profile;
+  } catch {
+    profile = null;
+  }
+  return {
+    seq: row.seq,
+    id: row.id,
+    bot_id: row.botId,
+    received_at: row.receivedAt,
+    heartbeat_id: row.heartbeatId,
+    profile,
+  };
+}
+
+function pruneWithinTransaction(now: Date): number {
+  const sqlite = getSqlite();
+  const cutoff = botProfileRetentionCutoff(now);
+  sqlite.prepare('INSERT INTO bot_profile_retention_guard (id, cutoff) VALUES (1, ?)').run(cutoff);
+  const result = sqlite.prepare('DELETE FROM bot_profile_records WHERE received_at < ?').run(cutoff);
+  sqlite.prepare('DELETE FROM bot_profile_retention_guard').run();
+  return result.changes;
+}
+
+/**
+ * Delete profile records whose server received_at is strictly older than 90 days.
+ * A record exactly 90 days old is retained. Team status records are not touched.
+ */
+export function pruneExpiredBotProfiles(now: Date = new Date()): number {
+  const sqlite = getSqlite();
+  return sqlite.transaction(() => pruneWithinTransaction(now)).immediate();
+}
+
+export function findBotProfileByHeartbeatId(botId: string, heartbeatId: string): BotProfileRecord | null {
+  const row = getDb()
+    .select()
+    .from(botProfileRecords)
+    .where(and(eq(botProfileRecords.botId, botId), eq(botProfileRecords.heartbeatId, heartbeatId)))
+    .get();
+  return row ? decode(row) : null;
+}
+
+export type AppendBotProfileResult = { record: BotProfileRecord; created: boolean };
+
+/**
+ * Append one validated profile, or return the existing record for an idempotent replay.
+ * Seed provenance is accepted only from the explicit local seed loader.
+ */
+export function appendBotProfileRecord(
+  input: ValidatedHeartbeat,
+  options: { now?: Date; seed?: boolean } = {},
+): AppendBotProfileResult {
+  const now = options.now ?? new Date();
+  const sqlite = getSqlite();
+  return sqlite
+    .transaction((): AppendBotProfileResult => {
+      pruneWithinTransaction(now);
+      const checked = validateStoredBotProfile({
+        ...input.profile,
+        ...(input.heartbeat_id !== null ? { heartbeat_id: input.heartbeat_id } : {}),
+      });
+      if (!checked.ok) throw new Error('invalid bot profile');
+      const profile = checked.value.profile;
+      const heartbeatId = checked.value.heartbeat_id;
+      if (profile.provenance === 'seed' && !options.seed) throw new Error('seed provenance not allowed');
+
+      const hash = createHash('sha256').update(canonicalProfile(profile)).digest('hex');
+      const db = getDb();
+      const existing =
+        heartbeatId !== null
+          ? db
+              .select()
+              .from(botProfileRecords)
+              .where(
+                and(
+                  eq(botProfileRecords.botId, profile.bot_id),
+                  eq(botProfileRecords.heartbeatId, heartbeatId),
+                ),
+              )
+              .get()
+          : db
+              .select()
+              .from(botProfileRecords)
+              .where(eq(botProfileRecords.botId, profile.bot_id))
+              .orderBy(desc(botProfileRecords.seq))
+              .limit(1)
+              .get();
+
+      if (existing) {
+        if (existing.payloadHash === hash) return { record: decode(existing), created: false };
+        if (heartbeatId !== null) throw new BotProfileConflictError();
+      }
+
+      const row = db
+        .insert(botProfileRecords)
+        .values({
+          id: randomUUID(),
+          schemaVersion: 1,
+          botId: profile.bot_id,
+          name: profile.name,
+          lane: profile.lane,
+          currentWork: profile.current_work,
+          activeRoutinesCount: profile.active_routines_count,
+          openPrsJson: JSON.stringify(profile.open_prs),
+          pendingApprovalsJson: JSON.stringify(profile.pending_approvals),
+          recentTrophiesJson: JSON.stringify(profile.recent_trophies),
+          skillsJson: JSON.stringify(profile.skills),
+          handoffTargetsJson: JSON.stringify(profile.handoff_targets),
+          usageHintJson: profile.usage_hint === null ? null : JSON.stringify(profile.usage_hint),
+          spriteRef: profile.sprite_ref,
+          provenance: profile.provenance,
+          visibility: profile.visibility,
+          lastSeenAt: profile.last_seen_at,
+          heartbeatId,
+          payloadHash: hash,
+          receivedAt: now.toISOString(),
+        })
+        .returning()
+        .get();
+      return { record: decode(row), created: true };
+    })
+    .immediate();
+}
+
+/** Latest retained profile per bot. Expired rows are pruned before reading. */
+export function listLatestBotProfiles(now: Date = new Date()): BotProfileRecord[] {
+  pruneExpiredBotProfiles(now);
+  return getDb()
+    .select()
+    .from(botProfileRecords)
+    .where(sql`${botProfileRecords.seq} IN (SELECT MAX(seq) FROM bot_profile_records GROUP BY bot_id)`)
+    .orderBy(botProfileRecords.botId)
+    .all()
+    .map(decode);
+}
+
+export function listBotProfileHistory(botId: string, limit = 20, now: Date = new Date()): BotProfileRecord[] {
+  pruneExpiredBotProfiles(now);
+  const capped = Math.max(1, Math.min(20, Math.trunc(limit) || 1));
+  return getDb()
+    .select()
+    .from(botProfileRecords)
+    .where(eq(botProfileRecords.botId, botId))
+    .orderBy(desc(botProfileRecords.seq))
+    .limit(capped)
+    .all()
+    .map(decode);
+}
+
+/** Explicit local seed loader. Never called automatically by the server. */
+export function seedBotProfiles(entries: unknown[], now: Date = new Date()): number {
+  const validated = entries.map((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error('invalid seed entry');
+    const record = entry as Record<string, unknown>;
+    if (record.provenance !== undefined && record.provenance !== 'seed') {
+      throw new Error('invalid seed provenance');
+    }
+    const result = validateStoredBotProfile({ ...record, provenance: 'seed' });
+    if (!result.ok) throw new Error('invalid seed entry');
+    return result.value;
+  });
+  return getSqlite()
+    .transaction(() => {
+      let created = 0;
+      for (const entry of validated) {
+        if (appendBotProfileRecord(entry, { now, seed: true }).created) created++;
+      }
+      return created;
+    })
+    .immediate();
+}

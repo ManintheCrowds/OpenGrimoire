@@ -149,6 +149,8 @@ export const TOOLS = [
         has_pending_approvals: { type: 'boolean' },
         visibility: { type: 'string', enum: ['private', 'public'] },
         provenance: { type: 'string', enum: ['live', 'synthetic', 'seed'] },
+        limit: { type: 'integer', minimum: 1, maximum: 200 },
+        cursor: { type: 'string', minLength: 1, maxLength: 2048 },
       },
     },
   },
@@ -315,12 +317,14 @@ export async function callTool(name, rawArgs, ctx) {
       });
     }
     case 'bots_list': {
-      const allowed = ['lane', 'status', 'has_pending_approvals', 'visibility', 'provenance'];
+      const allowed = ['lane', 'status', 'has_pending_approvals', 'visibility', 'provenance', 'limit', 'cursor'];
       if (!rawArgsValid(rawArgs) || Object.keys(args).some((key) => !allowed.includes(key))) {
         return toolError('invalid_filter');
       }
       for (const [key, value] of Object.entries(args)) {
-        if (key === 'has_pending_approvals' ? typeof value !== 'boolean' : typeof value !== 'string') {
+        if (key === 'limit') {
+          if (!Number.isInteger(value) || value < 1 || value > 200) return toolError('invalid_pagination');
+        } else if (key === 'has_pending_approvals' ? typeof value !== 'boolean' : typeof value !== 'string') {
           return toolError('invalid_filter');
         }
       }
@@ -332,7 +336,9 @@ export async function callTool(name, rawArgs, ctx) {
       }
       const idCheck = validatePathId(args.id);
       if (!idCheck.ok) return toolError(idCheck.reason);
-      if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(idCheck.id)) return toolError('invalid_agent_id');
+      if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(idCheck.id) || idCheck.id.toLowerCase() === 'heartbeat') {
+        return toolError('invalid_agent_id');
+      }
       return send('brain-map', 'GET', `/api/bots/${idCheck.encoded}`);
     }
     case 'bots_heartbeat': {

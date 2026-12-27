@@ -72,7 +72,7 @@ Tools that take `:id` reject empty values, whitespace, `/`, `\`, `..`, `?`, and 
 | `clarification_requests_get` | `GET /api/clarification-requests/:id` |
 | `clarification_requests_create` | `POST /api/clarification-requests` |
 | `clarification_requests_patch` | `PATCH /api/clarification-requests/:id` |
-| `bots_list` | `GET /api/bots` (`lane`, `status`, `has_pending_approvals`, `visibility`, `provenance`) |
+| `bots_list` | `GET /api/bots` (`lane`, `status`, `has_pending_approvals`, `visibility`, `provenance`, `limit`, `cursor`) |
 | `bots_get` | `GET /api/bots/:id` |
 | `bots_heartbeat` | `POST /api/bots/heartbeat` (advisory profile only; see [BOTS_INTAKE.md](../../docs/BOTS_INTAKE.md)) |
 

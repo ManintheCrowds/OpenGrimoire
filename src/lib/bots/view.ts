@@ -1,6 +1,8 @@
 import { mapAgentStateToSpriteState } from '@/components/agent-sprite/spriteStateMappers';
 import {
+  isPersonalBot,
   listBotProfileHistory,
+  listPersonalBotIds,
   listLatestBotProfiles,
   type BotProfileRecord,
 } from '@/lib/storage/repositories/bot-profiles';
@@ -178,7 +180,24 @@ export function buildBotEntry(
 
 export type BotEntry = ReturnType<typeof buildBotEntry>;
 
+export const BOT_TRIAGE = ['active_now', 'needs_operator', 'blocked', 'stale_or_offline'] as const;
+export type BotTriage = (typeof BOT_TRIAGE)[number];
+
+function matchesTriage(e: BotEntry, triage: BotTriage): boolean {
+  switch (triage) {
+    case 'active_now':
+      return e.active_now;
+    case 'needs_operator':
+      return e.needs_andre;
+    case 'blocked':
+      return e.effective_status === 'blocked';
+    case 'stale_or_offline':
+      return e.effective_status === 'stale' || e.effective_status === 'offline';
+  }
+}
+
 export type BotFilters = {
+  triage?: BotTriage;
   lane?: string;
   status?: string;
   has_pending_approvals?: boolean;
@@ -213,6 +232,10 @@ export function parseBotFilters(params: URLSearchParams): { ok: true; value: Bot
         if (!includes(BOT_VISIBILITY, v)) return { ok: false };
         value.visibility = v;
         break;
+      case 'triage':
+        if (!includes(BOT_TRIAGE, v)) return { ok: false };
+        value.triage = v as BotTriage;
+        break;
       case 'provenance':
         if (!includes(BOT_PROVENANCE, v)) return { ok: false };
         value.provenance = v;
@@ -224,29 +247,163 @@ export function parseBotFilters(params: URLSearchParams): { ok: true; value: Bot
   return { ok: true, value };
 }
 
+function protectEntry(entry: BotEntry, personal: boolean): BotEntry {
+  if ((personal || entry.lane === 'personal') && entry.visibility !== 'private') {
+    return { ...entry, visibility: 'private' };
+  }
+  return entry;
+}
+
+/** Allowlisted display fields only. Never spread an operator entry into this projection. */
+export function toPublicBot(entry: BotEntry) {
+  const effective = entry.effective_status;
+  let spriteState = 'standby';
+  if (effective !== 'offline') {
+    if (entry.status === 'blocked') spriteState = 'fracture';
+    else if (entry.status === 'active') spriteState = 'conduit';
+    else if (entry.team_state === 'waiting') spriteState = 'threshold';
+  }
+  const spriteRef =
+    entry.sprite_ref === '/sprites/opengrimoire-agent/' || entry.sprite_ref.startsWith('sigil:')
+      ? entry.sprite_ref
+      : 'sigil:fallback';
+  return {
+    schema_version: 1 as const,
+    projection: 'public' as const,
+    bot_id: entry.bot_id,
+    name: entry.name,
+    lane: entry.lane,
+    visibility: 'public' as const,
+    effective_status: effective,
+    status_label: entry.status_label,
+    freshness: entry.freshness,
+    active_now: entry.active_now,
+    sprite_ref: spriteRef,
+    sprite_fallback: entry.sprite_fallback,
+    sprite_state: spriteState,
+    sprite_static: entry.sprite_static,
+    state_known: ['working', 'waiting', 'blocked', 'idle'].includes(entry.team_state ?? ''),
+    provenance: entry.provenance,
+  };
+}
+
+export type PublicBotEntry = ReturnType<typeof toPublicBot>;
+
 function allEntries(now: Date): BotEntry[] {
   const profiles = new Map(listLatestBotProfiles(now).map((p) => [p.bot_id, p]));
   const teams = new Map(listLatestTeamStatus().map((t) => [t.agent_id, t]));
+  const personal = listPersonalBotIds();
   const ids = new Set<string>();
   profiles.forEach((_v, k) => ids.add(k));
   teams.forEach((_v, k) => ids.add(k));
   const entries: BotEntry[] = [];
   ids.forEach((id) => {
-    if (isBotId(id)) entries.push(buildBotEntry(id, profiles.get(id), teams.get(id), now));
+    if (isBotId(id)) {
+      entries.push(protectEntry(buildBotEntry(id, profiles.get(id), teams.get(id), now), personal.has(id)));
+    }
   });
   return entries;
 }
 
 function rank(e: BotEntry): number {
-  if (e.effective_status === 'stale' || e.effective_status === 'offline') return 4;
+  // Bots waiting on the operator come first, even when their data is stale or offline.
   if (e.needs_andre) return 0;
+  if (e.effective_status === 'stale' || e.effective_status === 'offline') return 4;
   if (e.effective_status === 'blocked') return 1;
   if (e.effective_status === 'active') return 2;
   return 3;
 }
 
-export function listBots(filters: BotFilters, now: Date = new Date()) {
-  const bots = allEntries(now).filter((e) => {
+/** Public ordering must not reveal whether a bot is waiting on the operator. */
+function publicRank(e: BotEntry): number {
+  if (e.effective_status === 'stale' || e.effective_status === 'offline') return 4;
+  if (e.effective_status === 'blocked') return 1;
+  if (e.effective_status === 'active') return 2;
+  return 3;
+}
+
+export const BOTS_LIST_DEFAULT_LIMIT = 50;
+export const BOTS_LIST_MAX_LIMIT = 200;
+
+type Position = { rank: number; name: string; id: string };
+export type BotPagination = { limit: number; cursor: Position | null };
+
+function comparePositions(a: Position, b: Position): number {
+  return a.rank - b.rank || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+}
+
+function position(e: BotEntry, isPublic: boolean): Position {
+  return { rank: isPublic ? publicRank(e) : rank(e), name: e.name, id: e.bot_id };
+}
+
+function encodeCursor(p: Position): string {
+  return Buffer.from(JSON.stringify([p.rank, p.name, p.id]), 'utf8').toString('base64url');
+}
+
+function decodeCursor(value: string): Position | null {
+  if (!value || value.length > 2048 || !/^[A-Za-z0-9_-]+$/.test(value)) return null;
+  try {
+    const parsed: unknown = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
+    if (!Array.isArray(parsed) || parsed.length !== 3) return null;
+    const [r, name, id] = parsed as unknown[];
+    if (typeof r !== 'number' || !Number.isInteger(r) || r < 0 || r > 4) return null;
+    if (typeof name !== 'string' || name.length > 500) return null;
+    if (typeof id !== 'string' || !isBotId(id)) return null;
+    const result = { rank: r, name, id };
+    return encodeCursor(result) === value ? result : null;
+  } catch {
+    return null;
+  }
+}
+
+export function parseBotListQuery(
+  params: URLSearchParams,
+):
+  | { ok: true; filters: BotFilters; pagination: BotPagination }
+  | { ok: false; error: 'invalid_filter' | 'invalid_pagination'; field?: string } {
+  const filterParams = new URLSearchParams();
+  params.forEach((value, key) => {
+    if (key !== 'limit' && key !== 'cursor') filterParams.append(key, value);
+  });
+  const filters = parseBotFilters(filterParams);
+  if (!filters.ok) return { ok: false, error: 'invalid_filter' };
+  // Approval state is not part of the public projection, so it cannot be used as a public filter.
+  if (filters.value.visibility === 'public' && filters.value.has_pending_approvals !== undefined) {
+    return { ok: false, error: 'invalid_filter', field: 'has_pending_approvals' };
+  }
+
+  if (filters.value.visibility === 'public' && filters.value.triage === 'needs_operator') {
+    return { ok: false, error: 'invalid_filter', field: 'triage' };
+  }
+
+  let limit = BOTS_LIST_DEFAULT_LIMIT;
+  const limits = params.getAll('limit');
+  if (limits.length > 1) return { ok: false, error: 'invalid_pagination', field: 'limit' };
+  if (limits.length === 1) {
+    const raw = limits[0];
+    if (!/^\d{1,4}$/.test(raw)) return { ok: false, error: 'invalid_pagination', field: 'limit' };
+    limit = Number(raw);
+    if (limit < 1 || limit > BOTS_LIST_MAX_LIMIT) {
+      return { ok: false, error: 'invalid_pagination', field: 'limit' };
+    }
+  }
+  let cursor: Position | null = null;
+  const cursors = params.getAll('cursor');
+  if (cursors.length > 1) return { ok: false, error: 'invalid_pagination', field: 'cursor' };
+  if (cursors.length === 1) {
+    cursor = decodeCursor(cursors[0]);
+    if (!cursor) return { ok: false, error: 'invalid_pagination', field: 'cursor' };
+  }
+  return { ok: true, filters: filters.value, pagination: { limit, cursor } };
+}
+
+export function listBots(
+  filters: BotFilters,
+  now: Date = new Date(),
+  pagination: BotPagination = { limit: BOTS_LIST_DEFAULT_LIMIT, cursor: null },
+) {
+  const isPublic = filters.visibility === 'public';
+  const matching = allEntries(now).filter((e) => {
     if (filters.lane !== undefined && e.lane !== filters.lane) return false;
     if (filters.status !== undefined) {
       // Sleeping is a derived display state whose effective status remains stale.
@@ -255,6 +412,7 @@ export function listBots(filters: BotFilters, now: Date = new Date()) {
       } else if (e.effective_status !== filters.status) return false;
     }
     if (filters.visibility !== undefined && e.visibility !== filters.visibility) return false;
+    if (isPublic && (e.visibility !== 'public' || e.lane === 'personal')) return false;
     if (filters.provenance !== undefined && e.provenance !== filters.provenance) return false;
     if (filters.has_pending_approvals !== undefined) {
       if (e.pending_approvals === null && filters.has_pending_approvals === false) {
@@ -266,19 +424,73 @@ export function listBots(filters: BotFilters, now: Date = new Date()) {
     }
     return true;
   });
-  bots.sort((a, c) => rank(a) - rank(c) || a.name.localeCompare(c.name) || a.bot_id.localeCompare(c.bot_id));
+  const triage = filters.triage;
+  const bots = triage
+    ? matching.filter((e) => !(isPublic && triage === 'needs_operator') && matchesTriage(e, triage))
+    : matching;
+  bots.sort((a, c) => comparePositions(position(a, isPublic), position(c, isPublic)));
+
+  const limit = Number.isInteger(pagination.limit)
+    ? Math.max(1, Math.min(BOTS_LIST_MAX_LIMIT, pagination.limit))
+    : BOTS_LIST_DEFAULT_LIMIT;
+  const cursor = pagination.cursor;
+  const remaining = cursor
+    ? bots.filter((e) => comparePositions(position(e, isPublic), cursor) > 0)
+    : bots;
+  const page = remaining.slice(0, limit);
+  const next_cursor =
+    remaining.length > page.length && page.length > 0
+      ? encodeCursor(position(page[page.length - 1], isPublic))
+      : null;
+
+  const summary = {
+    total: bots.length,
+    active_now: bots.filter((e) => e.active_now).length,
+    blocked: bots.filter((e) => e.effective_status === 'blocked').length,
+    stale_or_offline: bots.filter((e) => e.effective_status === 'stale' || e.effective_status === 'offline').length,
+    contains_non_live: bots.some((e) => e.provenance === 'seed' || e.provenance === 'synthetic'),
+  };
+  // Triage controls keep the counts from before the selected triage filter.
+  const kpi = {
+    total: matching.length,
+    active_now: matching.filter((e) => e.active_now).length,
+    blocked: matching.filter((e) => e.effective_status === 'blocked').length,
+    stale_or_offline: matching.filter((e) => e.effective_status === 'stale' || e.effective_status === 'offline').length,
+    contains_non_live: matching.some((e) => e.provenance === 'seed' || e.provenance === 'synthetic'),
+  };
+  const provenance = {
+    live: bots.filter((e) => e.provenance === 'live').length,
+    seed: bots.filter((e) => e.provenance === 'seed').length,
+    synthetic: bots.filter((e) => e.provenance === 'synthetic').length,
+  };
+  if (isPublic) {
+    return {
+      schema_version: 1,
+      generated_at: now.toISOString(),
+      projection: 'public' as const,
+      summary,
+      kpi_summary: kpi,
+      provenance_counts: provenance,
+      bots: page.map(toPublicBot),
+      limit,
+      next_cursor,
+    };
+  }
   return {
     schema_version: 1,
     generated_at: now.toISOString(),
     summary: {
-      total: bots.length,
-      active_now: bots.filter((e) => e.active_now).length,
+      ...summary,
       needs_andre: bots.filter((e) => e.needs_andre).length,
-      blocked: bots.filter((e) => e.effective_status === 'blocked').length,
-      stale_or_offline: bots.filter((e) => e.effective_status === 'stale' || e.effective_status === 'offline').length,
-      contains_non_live: bots.some((e) => e.provenance === 'seed' || e.provenance === 'synthetic'),
     },
-    bots,
+    kpi_summary: {
+      ...kpi,
+      needs_andre: matching.filter((e) => e.needs_andre).length,
+    },
+    provenance_counts: provenance,
+    bots: page,
+    limit,
+    next_cursor,
   };
 }
 
@@ -286,7 +498,7 @@ export function getBot(botId: string, now: Date = new Date()) {
   const profiles = listBotProfileHistory(botId, 20, now);
   const teams = listTeamStatusHistory({ limit: 20, before: null, agentId: botId }).records;
   if (profiles.length === 0 && teams.length === 0) return null;
-  const bot = buildBotEntry(botId, profiles[0], teams[0], now);
+  const bot = protectEntry(buildBotEntry(botId, profiles[0], teams[0], now), isPersonalBot(botId));
   const history = [
     ...profiles.map((p) => ({
       type: 'profile' as const,
@@ -315,5 +527,17 @@ export function getBot(botId: string, now: Date = new Date()) {
     generated_at: now.toISOString(),
     bot,
     history: history.slice(0, 20),
+  };
+}
+
+/** Public detail view: no history and no internal fields. Private or missing bots are indistinguishable. */
+export function getPublicBot(botId: string, now: Date = new Date()) {
+  const result = getBot(botId, now);
+  if (!result || result.bot.visibility !== 'public' || result.bot.lane === 'personal') return null;
+  return {
+    schema_version: 1,
+    generated_at: result.generated_at,
+    projection: 'public' as const,
+    bot: toPublicBot(result.bot),
   };
 }

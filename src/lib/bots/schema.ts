@@ -19,7 +19,8 @@ export type BotErrorClass =
   | 'heartbeat_conflict'
   | 'loopback_required'
   | 'method_not_allowed'
-  | 'rate_limited';
+  | 'rate_limited'
+  | 'personal_lane_locked';
 
 export type BotValidation<T> =
   | { ok: true; value: T }
@@ -81,8 +82,12 @@ export function scanBotId(value: string): TeamErrorClass | null {
   return extraPii(value);
 }
 
+export function isReservedBotId(value: string): boolean {
+  return value.normalize('NFKC').trim().toLowerCase() === 'heartbeat';
+}
+
 export function isBotId(value: string): boolean {
-  return isTeamAgentId(value) && (UUID.test(value) || extraPii(value) === null);
+  return !isReservedBotId(value) && isTeamAgentId(value) && (UUID.test(value) || extraPii(value) === null);
 }
 
 function checked(schema: z.ZodString, scan: (v: string) => TeamErrorClass | null) {
@@ -93,6 +98,7 @@ function checked(schema: z.ZodString, scan: (v: string) => TeamErrorClass | null
 }
 
 const botId = checked(z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/), (v) => {
+  if (isReservedBotId(v)) return 'invalid_agent_id';
   if (isBotId(v)) return null;
   return scanTeamAgentId(v) ?? 'invalid_agent_id';
 });

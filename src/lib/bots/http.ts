@@ -24,6 +24,7 @@ export function botsError(
     (error === 'body_too_large' ? 413
       : error === 'not_found' ? 404
       : error === 'heartbeat_conflict' ? 409
+      : error === 'personal_lane_locked' ? 409
       : error === 'storage_error' ? 500
       : error === 'loopback_required' ? 403
       : error === 'method_not_allowed' ? 405

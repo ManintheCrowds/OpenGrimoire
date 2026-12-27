@@ -2,7 +2,7 @@
 
 The bot profile API adds advisory profile data to the existing team roster. `bot_id` is the same
 identifier as the team `agent_id`; live state remains in `team_status_records`
-([TEAM_COLLECTOR.md](TEAM_COLLECTOR.md)). This API has no user interface.
+([TEAM_COLLECTOR.md](TEAM_COLLECTOR.md)). Operators can browse these records in the read-only `/admin/bestiary` page.
 
 ## Endpoints
 
@@ -32,9 +32,46 @@ Each heartbeat is a full snapshot. Omitted optional fields take their defaults.
 public or demo views. Profiles in the `personal` lane must remain private. A later heartbeat that
 omits `visibility` stores a private snapshot.
 
+The `personal` classification is sticky. Once a bot has been recorded in the `personal` lane, any
+heartbeat requesting `visibility: "public"` for that bot is rejected with 409
+`personal_lane_locked`, including replays of an earlier public snapshot. The bot may still send
+private snapshots. The restriction is stored in `bot_personal_classifications`, which keeps only
+the bot identifier and survives the 90-day profile retention. Existing databases are backfilled
+from retained personal records when first opened.
+
+Only a local operator can release this restriction:
+
+```bash
+node scripts/bots-storage.mjs release-personal <bot_id> --confirm
+```
+
+This command is not available through HTTP or MCP. Releasing the restriction does not write a new
+profile; a subsequent heartbeat must still request public visibility explicitly. If a database
+created before this restriction already contains a public latest snapshot for that bot, releasing
+the restriction makes that existing snapshot public again.
+
+The identifier `heartbeat` is reserved, case-insensitively, because it collides with
+`/api/bots/heartbeat`. It is rejected with 400 `invalid_agent_id`.
+
+## Write rate limits
+
+Authenticated heartbeat requests are limited to **600 per minute** across all requests and
+**60 per minute** per bot. The global limit counts requests before the body is read; the per-bot
+limit counts valid heartbeats, including idempotent replays. Exceeding either limit returns 429
+`rate_limited` with a `Retry-After` header in seconds. The limiter is in memory for a single Node
+process and tracks at most 1,000 bots; when that capacity is full, new bots are refused until older
+entries expire. Unauthenticated requests are rejected before reaching the limiter.
+
 All read endpoints are authenticated operator endpoints. An unfiltered list returns both private and
 public profiles to the operator. Public or demo consumers must use `GET /api/bots?visibility=public`.
 Team agents without a profile, and profiles that fail validation when read, are treated as private.
+
+`GET /api/bots?visibility=public` returns a dedicated public projection containing only the bot
+identifier, profile name, lane, visibility, derived status, freshness, local sprite information and
+provenance. It omits joined team text, tasks, blockers, approval details, current work, pull
+requests, handoffs and history. The `has_pending_approvals` filter cannot be combined with
+`visibility=public`. `GET /api/bots/:id?visibility=public` returns the same projection for one
+public bot and 404 for a private or missing bot.
 
 Free text passes through `scanTeamText` and additional checks for phone numbers, Social Security
 numbers and payment card numbers. Identifiers are scanned as well. A failing request is rejected as
@@ -65,6 +102,17 @@ approve, merge, close or execute anything.
 Filters are combined with AND. Unknown, repeated or invalid filters return 400 `invalid_filter`.
 The `status` filter uses `effective_status`; `status=sleeping` selects stale bots whose last team
 state was idle.
+
+The optional `triage` filter selects one summary category: `active_now`, `needs_operator`, `blocked`
+or `stale_or_offline`. `needs_operator` cannot be combined with `visibility=public`. Bots waiting on
+the operator are listed first, including stale and offline bots. Public ordering is unchanged.
+`kpi_summary` counts the bots before the triage filter is applied, and `provenance_counts` covers all
+matching bots across pages.
+
+The list is paginated. `limit` defaults to **50** and accepts 1 through **200**. Pass the returned
+`next_cursor` as `cursor`, with the same filters, to read the next page. `next_cursor` is `null` on
+the last page. Invalid pagination returns 400 `invalid_pagination`. The `summary` covers all bots
+matching the filters, not only the current page.
 
 Status is derived from the latest team status: `working` → `active`, `waiting` or `idle` →
 `idle`, `blocked` → `blocked`, and null or missing → `offline`.
@@ -101,7 +149,7 @@ node scripts/bots-storage.mjs prune
 ```
 
 If no bot request occurs, expired rows remain on disk until the next request or a manual prune.
-Retention does not delete team status records. Once a heartbeat has expired, its `heartbeat_id`
+Retention does not delete team status records or the minimal personal-classification markers. Once a heartbeat has expired, its `heartbeat_id`
 can be used again.
 
 ## Demo seed data

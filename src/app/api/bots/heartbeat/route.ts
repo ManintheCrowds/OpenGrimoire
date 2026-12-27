@@ -1,7 +1,8 @@
 import { botsError, botsJson, botsMethodNotAllowed, botsWriteGate, readBotBody } from '@/lib/bots/http';
 import { validateBotHeartbeat } from '@/lib/bots/schema';
 import { presentBotProfile } from '@/lib/bots/view';
-import { appendBotProfileRecord, BotProfileConflictError } from '@/lib/storage/repositories/bot-profiles';
+import { getBotRateLimiter, type BotRateResult } from '@/lib/bots/rate-limit';
+import { appendBotProfileRecord, BotPersonalLaneError, BotProfileConflictError } from '@/lib/storage/repositories/bot-profiles';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -11,12 +12,24 @@ export async function POST(request: Request) {
   const denied = await botsWriteGate(request);
   if (denied) return denied;
 
+  const limited = (result: BotRateResult) => {
+    const response = botsError(request, 'rate_limited');
+    if (!result.ok) response.headers.set('Retry-After', String(result.retryAfter));
+    return response;
+  };
+  const limiter = getBotRateLimiter();
+  const global = limiter.takeGlobal();
+  if (!global.ok) return limited(global);
+
   const body = await readBotBody(request);
   if (!body.ok) return botsError(request, body.error);
 
   const now = new Date();
   const parsed = validateBotHeartbeat(body.value, now);
   if (!parsed.ok) return botsError(request, parsed.errorClass, parsed.field);
+
+  const perBot = limiter.takeBot(parsed.value.profile.bot_id);
+  if (!perBot.ok) return limited(perBot);
 
   try {
     const { record, created } = appendBotProfileRecord(parsed.value, { now });
@@ -37,6 +50,9 @@ export async function POST(request: Request) {
       created ? 201 : 200,
     );
   } catch (error) {
+    if (error instanceof BotPersonalLaneError) {
+      return botsError(request, 'personal_lane_locked', 'visibility');
+    }
     if (error instanceof BotProfileConflictError) {
       return botsError(request, 'heartbeat_conflict', 'heartbeat_id');
     }

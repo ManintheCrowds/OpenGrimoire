@@ -301,6 +301,42 @@ function runBootstrap(sqlite: Database.Database) {
       BEGIN SELECT RAISE(ABORT, 'bot_profile_records is append-only'); END;
   `);
 
+  // Personal classification outlives profile retention. Only the local operator CLI clears it.
+  sqlite.transaction(() => {
+    const exists = sqlite
+      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_personal_classifications'")
+      .get();
+    if (!exists) {
+      sqlite.exec(`
+        CREATE TABLE bot_personal_classifications (
+          bot_id TEXT PRIMARY KEY NOT NULL
+        );
+        INSERT OR IGNORE INTO bot_personal_classifications (bot_id)
+          SELECT DISTINCT bot_id FROM bot_profile_records WHERE lane = 'personal';
+      `);
+    }
+    sqlite.exec(`
+      CREATE TRIGGER IF NOT EXISTS bot_profile_records_personal_guard
+        BEFORE INSERT ON bot_profile_records
+        WHEN NEW.visibility = 'public' AND (
+          NEW.lane = 'personal' OR EXISTS (
+            SELECT 1 FROM bot_personal_classifications WHERE bot_id = NEW.bot_id
+          )
+        )
+        BEGIN SELECT RAISE(ABORT, 'personal_lane_locked'); END;
+      CREATE TRIGGER IF NOT EXISTS bot_profile_records_personal_mark
+        AFTER INSERT ON bot_profile_records
+        WHEN NEW.lane = 'personal'
+        BEGIN
+          INSERT OR IGNORE INTO bot_personal_classifications (bot_id) VALUES (NEW.bot_id);
+        END;
+      CREATE TRIGGER IF NOT EXISTS bot_profile_records_reserved_id
+        BEFORE INSERT ON bot_profile_records
+        WHEN lower(NEW.bot_id) = 'heartbeat'
+        BEGIN SELECT RAISE(ABORT, 'reserved bot id'); END;
+    `);
+  }).immediate();
+
   const hasHarnessProfileColumn = sqlite
     .prepare(`SELECT 1 FROM pragma_table_info('survey_responses') WHERE name = 'harness_profile_id'`)
     .get();

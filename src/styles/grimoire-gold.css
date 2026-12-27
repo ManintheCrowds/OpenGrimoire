@@ -1,0 +1,869 @@
+/* Scoped obsidian-and-gold plate. The same dark ground is used in both app themes. */
+.bestiary[data-theme="grimoire-gold"] {
+  --bg-obsidian: #0C0A09;
+  --bg-stage: #070606;
+  --bg-surface: #120F0C;
+  --bg-surface-2: #18140F;
+  --gold-primary: #D4AF37;
+  --gold-bright: #E6C76E;
+  --gold-muted: #A89670;
+  --bronze: #8E7538;
+  --ochre: #B8975A;
+  --amber-warn: #E0A050;
+  --border-hairline: #6E5B34;
+  --border-faint: #5C4E32;
+  --border-strong: #8E7538;
+  --ivory-text: #EDE6D6;
+  --ivory-soft: #D8CFBC;
+  --state-ok: #E6C76E;
+  --state-warn: #E0A050;
+  --state-blocked: #D98A70;
+  --state-untrusted: #B8975A;
+  --state-blocked-bg: #2A1410;
+  --font-display: 'Cinzel', Georgia, 'Times New Roman', serif;
+  --font-serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans: 'IBM Plex Sans', var(--font-inter, Inter), ui-sans-serif, system-ui, sans-serif;
+  --radius-plate: 2px;
+  --focus-ring: 0 0 0 2px var(--bg-obsidian), 0 0 0 4px var(--gold-bright);
+
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 28px 32px;
+  background: var(--bg-obsidian);
+  color: var(--ivory-text);
+  border: 0;
+  border-top: 1px solid #8E7538;
+  border-radius: 0;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.55;
+  color-scheme: dark;
+  flex: 1 0 auto;
+}
+
+.bestiary[data-theme="grimoire-gold"] *,
+.bestiary[data-theme="grimoire-gold"] *::before,
+.bestiary[data-theme="grimoire-gold"] *::after {
+  box-sizing: border-box;
+}
+
+.bestiary[data-theme="grimoire-gold"] h1 {
+  margin: 0 0 6px;
+  color: var(--gold-bright);
+  font-family: var(--font-display);
+  font-size: 28px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.bestiary[data-theme="grimoire-gold"] h2 {
+  margin: 0 0 6px;
+  color: var(--gold-bright);
+  font-family: var(--font-serif);
+  font-size: 26px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.bestiary[data-theme="grimoire-gold"] h3 {
+  margin: 0 0 10px;
+  color: var(--gold-bright);
+  font-family: var(--font-serif);
+  font-size: 19px;
+  letter-spacing: 0;
+}
+
+.bestiary[data-theme="grimoire-gold"] p {
+  margin: 0;
+}
+
+.bestiary[data-theme="grimoire-gold"] a {
+  color: var(--gold-bright);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.bestiary[data-theme="grimoire-gold"] :focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-muted {
+  color: var(--ivory-soft);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-mono,
+.bestiary[data-theme="grimoire-gold"] code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-readonly {
+  border: 1px dotted var(--gold-muted);
+  color: var(--ivory-soft);
+  padding: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-banner {
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1.5px dashed var(--state-untrusted);
+  background: var(--bg-surface-2);
+  color: var(--amber-warn);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding: 12px 0;
+  margin-bottom: 16px;
+  border-top: 1px solid var(--border-faint);
+  border-bottom: 1px solid var(--border-faint);
+  color: var(--ivory-soft);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  color: var(--gold-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bestiary[data-theme="grimoire-gold"] select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 32px 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-plate);
+  background-color: var(--bg-surface);
+  color: var(--ivory-text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.bestiary[data-theme="grimoire-gold"] select option {
+  background: var(--bg-surface);
+  color: var(--ivory-text);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-plate);
+  background: var(--bg-surface-2);
+  color: var(--ivory-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-button:hover:not(:disabled) {
+  border-color: var(--gold-bright);
+  color: var(--gold-bright);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-button-small {
+  min-height: 36px;
+  padding: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.bestiary[data-theme="grimoire-gold"] button:disabled,
+.bestiary[data-theme="grimoire-gold"] select:disabled {
+  cursor: not-allowed;
+  color: var(--gold-muted);
+  border-style: dashed;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-note {
+  margin: -8px 0 20px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-grid > li {
+  display: flex;
+  min-width: 0;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  padding: 16px;
+  border: 1px solid var(--gold-primary);
+  border-radius: var(--radius-plate);
+  background: var(--bg-surface);
+  color: var(--ivory-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-card::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1px solid var(--border-hairline);
+  pointer-events: none;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-card:hover {
+  background: var(--bg-surface-2);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-card-banner {
+  display: block;
+  padding: 3px 8px;
+  border: 1px dashed var(--state-untrusted);
+  background: var(--bg-surface-2);
+  color: var(--amber-warn);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-card-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  min-width: 0;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-card-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-card-name {
+  color: var(--gold-bright);
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-lane {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ivory-soft);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-sigil {
+  flex: none;
+  color: var(--gold-primary);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-visual {
+  display: inline-flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-stage {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 7px;
+  border: 0;
+  border-radius: var(--radius-plate);
+  background: #070606;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.85);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-visual[data-faded] .bestiary-stage > .agent-sprite-root,
+.bestiary[data-theme="grimoire-gold"] .bestiary-visual[data-faded] .bestiary-stage-sigil {
+  filter: grayscale(1);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-agent {
+  flex-direction: column;
+  gap: 2px;
+  color: var(--ivory-soft);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-stage-sigil {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.bestiary[data-theme="grimoire-gold"] .bestiary-visual[data-size="64"] .bestiary-stage-sigil {
+  width: 64px;
+  height: 64px;
+}
+.bestiary[data-theme="grimoire-gold"] .bestiary-visual[data-size="128"] .bestiary-stage-sigil {
+  width: 128px;
+  height: 128px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-stage-lane {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 50%;
+  background: var(--bg-obsidian);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-unknown {
+  color: var(--ivory-soft);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-pill,
+.bestiary[data-theme="grimoire-gold"] .bestiary-needs,
+.bestiary[data-theme="grimoire-gold"] .bestiary-pending,
+.bestiary[data-theme="grimoire-gold"] .bestiary-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-plate);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ivory-text);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-pill[data-status="active"] {
+  color: var(--state-ok);
+  border-color: var(--state-ok);
+}
+.bestiary[data-theme="grimoire-gold"] .bestiary-pill[data-status="idle"],
+.bestiary[data-theme="grimoire-gold"] .bestiary-pill[data-status="unknown"],
+.bestiary[data-theme="grimoire-gold"] .bestiary-pill[data-status="sleeping"] {
+  color: var(--gold-muted);
+  border-color: var(--gold-muted);
+}
+.bestiary[data-theme="grimoire-gold"] .bestiary-pill[data-status="unknown"],
+.bestiary[data-theme="grimoire-gold"] .bestiary-pill[data-status="sleeping"] {
+  border-style: dotted;
+}
+.bestiary[data-theme="grimoire-gold"] .bestiary-pill[data-status="stale"] {
+  color: var(--amber-warn);
+  border-color: var(--amber-warn);
+  border-style: dotted;
+}
+.bestiary[data-theme="grimoire-gold"] .bestiary-pill[data-status="blocked"],
+.bestiary[data-theme="grimoire-gold"] .bestiary-pill[data-status="offline"] {
+  color: var(--state-blocked);
+  border: 2px solid var(--state-blocked);
+  background: var(--state-blocked-bg);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-needs,
+.bestiary[data-theme="grimoire-gold"] .bestiary-pending {
+  color: var(--state-warn);
+  border-style: dashed;
+  border-color: var(--state-warn);
+  font-weight: 700;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-freshness {
+  color: var(--gold-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.bestiary[data-theme="grimoire-gold"] .bestiary-freshness[data-freshness="stale"] {
+  color: var(--amber-warn);
+}
+.bestiary[data-theme="grimoire-gold"] .bestiary-freshness[data-freshness="offline"] {
+  color: var(--state-blocked);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-work {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ivory-soft);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-empty {
+  padding: 32px;
+  border: 1px dashed var(--border-strong);
+  text-align: center;
+  color: var(--ivory-soft);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-error {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 2px solid var(--state-blocked);
+  background: var(--state-blocked-bg);
+  color: var(--ivory-text);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(7, 6, 6, 0.72);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-drawer {
+  width: min(620px, 100%);
+  height: 100%;
+  overflow-y: auto;
+  padding: 24px;
+  border-left: 1px solid var(--gold-primary);
+  background: var(--bg-obsidian);
+  color: var(--ivory-text);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-drawer-top {
+  position: sticky;
+  top: -24px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -24px -24px 16px;
+  padding: 16px 24px 12px;
+  background: var(--bg-obsidian);
+  border-bottom: 1px solid var(--border-faint);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-folio-header {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px;
+  margin: 20px 0;
+  padding-right: 44px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-folio-title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 180px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-section {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-plate);
+  background: var(--bg-surface);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-advisory {
+  border-style: dashed;
+  border-color: var(--bronze);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-untrusted {
+  padding: 10px;
+  border: 1.5px dashed var(--state-untrusted);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-untrusted-label {
+  margin-bottom: 8px;
+  color: var(--state-untrusted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-dl {
+  display: grid;
+  grid-template-columns: minmax(110px, 150px) minmax(0, 1fr);
+  gap: 8px 12px;
+  margin: 0;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-dl dt {
+  color: var(--gold-muted);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-dl dd {
+  margin: 0;
+  color: var(--ivory-text);
+  overflow-wrap: anywhere;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-list > li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-faint);
+  overflow-wrap: anywhere;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-list > li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-item-title {
+  color: var(--ivory-text);
+  font-weight: 600;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-meta {
+  color: var(--gold-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-drawer > .bestiary-muted {
+  margin-top: 16px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 900px) {
+  .bestiary[data-theme="grimoire-gold"] .bestiary-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .bestiary[data-theme="grimoire-gold"] {
+    width: 100%;
+    margin: 0;
+    padding: 16px;
+  }
+  .bestiary[data-theme="grimoire-gold"] .bestiary-filters,
+  .bestiary[data-theme="grimoire-gold"] .bestiary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bestiary[data-theme="grimoire-gold"] .bestiary-drawer {
+    padding: 16px;
+  }
+  .bestiary[data-theme="grimoire-gold"] .bestiary-dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .bestiary[data-theme="grimoire-gold"] .bestiary-dl dd {
+    margin-bottom: 8px;
+  }
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-content {
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-stage::before,
+.bestiary[data-theme="grimoire-gold"] .bestiary-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(#B8975A, #B8975A) left top / 9px 1px no-repeat,
+    linear-gradient(#B8975A, #B8975A) left top / 1px 9px no-repeat,
+    linear-gradient(#B8975A, #B8975A) right top / 9px 1px no-repeat,
+    linear-gradient(#B8975A, #B8975A) right top / 1px 9px no-repeat;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-stage::after {
+  background:
+    linear-gradient(#B8975A, #B8975A) left bottom / 9px 1px no-repeat,
+    linear-gradient(#B8975A, #B8975A) left bottom / 1px 9px no-repeat,
+    linear-gradient(#B8975A, #B8975A) right bottom / 9px 1px no-repeat,
+    linear-gradient(#B8975A, #B8975A) right bottom / 1px 9px no-repeat;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-card-name {
+  min-height: 24px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-card-freshness {
+  display: block;
+  min-height: 28px;
+  padding-right: 38px;
+  line-height: 28px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-provenance-chip {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  z-index: 1;
+  color: var(--gold-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-card:has(.bestiary-provenance-chip) {
+  padding-bottom: 30px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-card[data-attention="operator"] {
+  border-left: 3px solid var(--amber-warn);
+  padding-left: 14px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-card[data-attention="blocked"] {
+  border-left: 3px solid var(--state-blocked);
+  padding-left: 14px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-attention {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  background: var(--bg-surface-2);
+  border-radius: var(--radius-plate);
+  overflow-wrap: anywhere;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-attention-text {
+  color: var(--ivory-text);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-attention-age {
+  color: var(--gold-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-refresh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-updated {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-summary {
+  align-items: center;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-kpi {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-plate);
+  background: var(--bg-surface);
+  color: var(--ivory-soft);
+  font: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-kpi:hover {
+  border-color: var(--gold-primary);
+  background: var(--bg-surface-2);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-kpi[aria-pressed="true"] {
+  border-color: var(--gold-bright);
+  background: #2A2112;
+  color: var(--gold-bright);
+  box-shadow: inset 0 -2px 0 var(--gold-primary);
+  font-weight: 700;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-kpi-count {
+  font-weight: 700;
+  color: var(--ivory-text);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-fetch-status {
+  min-height: 22px;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-grid[data-updating] {
+  opacity: 0.72;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-folio-badges {
+  gap: 10px;
+  margin: 6px 0;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-folio-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-folio-placeholder {
+  min-height: 180px;
+  padding: 24px 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .bestiary[data-theme="grimoire-gold"] .bestiary-drawer-top {
+    top: -16px;
+    margin: -16px -16px 12px;
+    padding: 12px 16px;
+  }
+
+  .bestiary[data-theme="grimoire-gold"] .bestiary-folio-header {
+    gap: 16px;
+    padding-right: 0;
+    padding-top: 4px;
+  }
+
+  .bestiary[data-theme="grimoire-gold"] .bestiary-card-main {
+    gap: 12px;
+  }
+
+  .bestiary[data-theme="grimoire-gold"] .bestiary-card {
+    padding: 12px;
+  }
+
+  .bestiary[data-theme="grimoire-gold"] .bestiary-card[data-attention] {
+    padding-left: 10px;
+  }
+
+  .bestiary[data-theme="grimoire-gold"] .bestiary-card:has(.bestiary-provenance-chip) {
+    padding-bottom: 30px;
+  }
+
+  .bestiary[data-theme="grimoire-gold"] .bestiary-pagination {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bestiary[data-theme="grimoire-gold"] *,
+  .bestiary[data-theme="grimoire-gold"] *::before,
+  .bestiary[data-theme="grimoire-gold"] *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

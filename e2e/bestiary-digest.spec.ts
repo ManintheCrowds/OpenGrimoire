@@ -206,7 +206,7 @@ test('digest handles loading, errors, empty results, and unavailable storage', a
   const gate = new Promise<void>((resolve) => { release = resolve; });
   let mode: 'hold' | 'fail' | 'empty' = 'hold';
   await page.route('**/api/bots/digest?**', async (route) => {
-    if (mode === 'hold') {
+    if (mode === 'hold' || mode === 'fail') {
       await gate;
       await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'storage_error' }) });
       return;

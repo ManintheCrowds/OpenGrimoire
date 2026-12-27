@@ -36,6 +36,7 @@
     "graph:build": "node scripts/build-brain-map.mjs",
     "graph:build:sample": "node scripts/build-brain-map.mjs --sample --out public/brain-map-graph.json --generated 2026-12-23T15:00:00Z",
     "alignment:cli": "node scripts/alignment-context-cli.mjs",
+    "mcp:opengrimoire": "node scripts/mcp-opengrimoire/server.mjs",
     "study:export": "node scripts/study-export.mjs",
     "db:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio"

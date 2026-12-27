@@ -1,0 +1,72 @@
+{
+  "id": "opengrimoire-agent",
+  "cellWidth": 64,
+  "cellHeight": 64,
+  "rendering": "pixelated",
+  "layout": "single-row",
+  "states": {
+    "standby": {
+      "sheet": "standby.png",
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frames": 12,
+      "fps": 8,
+      "loop": true,
+      "reducedMotionFrame": 0,
+      "label": "Idle",
+      "ariaLabel": "Agent on standby"
+    },
+    "invocation": {
+      "sheet": "invocation.png",
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frames": 12,
+      "fps": 12,
+      "loop": true,
+      "reducedMotionFrame": 0,
+      "label": "Thinking",
+      "ariaLabel": "Agent thinking"
+    },
+    "conduit": {
+      "sheet": "conduit.png",
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frames": 12,
+      "fps": 12,
+      "loop": true,
+      "reducedMotionFrame": 0,
+      "label": "Tool use",
+      "ariaLabel": "Agent using a tool"
+    },
+    "threshold": {
+      "sheet": "threshold.png",
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frames": 12,
+      "fps": 8,
+      "loop": true,
+      "reducedMotionFrame": 0,
+      "label": "Awaiting approval",
+      "ariaLabel": "Agent awaiting approval"
+    },
+    "fracture": {
+      "sheet": "fracture.png",
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frames": 12,
+      "fps": 12,
+      "loop": true,
+      "reducedMotionFrame": 0,
+      "label": "Error",
+      "ariaLabel": "Agent error"
+    }
+  },
+  "reducedMotion": {
+    "mediaQuery": "(prefers-reduced-motion: reduce)",
+    "frameProperty": "reducedMotionFrame",
+    "note": "Stop animation and display the state's reducedMotionFrame."
+  },
+  "staticHook": "data-static",
+  "staticHookNote": "When data-static is present on the sprite or an ancestor, stop animation and display reducedMotionFrame.",
+  "accessibility": "Pair each sprite with a visible state label. Animate at most one sprite per panel."
+}

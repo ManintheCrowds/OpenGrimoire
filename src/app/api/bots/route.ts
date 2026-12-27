@@ -1,5 +1,5 @@
 import { botsError, botsJson, botsMethodNotAllowed, botsReadGate } from '@/lib/bots/http';
-import { listBots, parseBotFilters } from '@/lib/bots/view';
+import { listBots, parseBotListQuery } from '@/lib/bots/view';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -8,10 +8,10 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   const denied = await botsReadGate(request);
   if (denied) return denied;
-  const filters = parseBotFilters(new URL(request.url).searchParams);
-  if (!filters.ok) return botsError(request, 'invalid_filter');
+  const query = parseBotListQuery(new URL(request.url).searchParams);
+  if (!query.ok) return botsError(request, query.error, query.field);
   try {
-    return botsJson(listBots(filters.value));
+    return botsJson(listBots(query.filters, new Date(), query.pagination));
   } catch {
     return botsError(request, 'storage_error');
   }

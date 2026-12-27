@@ -279,3 +279,8 @@ export const botProfileRecords = sqliteTable(
     index('idx_bot_profile_records_received').on(t.receivedAt),
   ]
 );
+
+/** Minimal sticky privacy marker; retained independently of the 90-day profile history. */
+export const botPersonalClassifications = sqliteTable('bot_personal_classifications', {
+  botId: text('bot_id').primaryKey().notNull(),
+});

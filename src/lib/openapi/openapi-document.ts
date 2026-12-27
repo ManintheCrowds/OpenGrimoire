@@ -391,7 +391,7 @@ export const openApiDocument = {
     '/api/bots': {
       "get": {
         "summary": "List bot profiles joined with latest team status",
-        "description": "Authenticated operator view. Public or demo consumers must request visibility=public. See docs/BOTS_INTAKE.md.",
+        "description": "Authenticated operator view. Public or demo consumers must request visibility=public, which returns a stripped public projection. Responses are paginated with limit and next_cursor. See docs/BOTS_INTAKE.md.",
         "security": [
           {
             "BrainMapKey": []
@@ -473,6 +473,28 @@ export const openApiDocument = {
                 "seed"
               ]
             }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size; default 50, maximum 200.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque next_cursor from the previous page. Keep the same filters.",
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            }
           }
         ],
         "responses": {
@@ -480,7 +502,7 @@ export const openApiDocument = {
             "description": "Bot data JSON"
           },
           "400": {
-            "description": "invalid_filter or invalid_agent_id"
+            "description": "invalid_filter, invalid_pagination or invalid_agent_id"
           },
           "401": {
             "description": "Missing or wrong read credentials"
@@ -520,10 +542,20 @@ export const openApiDocument = {
             "description": "Dashboard read key or non-loopback host refused"
           },
           "409": {
-            "description": "heartbeat_id reused with different content"
+            "description": "heartbeat_conflict or personal_lane_locked"
           },
           "413": {
             "description": "body_too_large"
+          },
+          "429": {
+            "description": "rate_limited; Retry-After gives the number of seconds to wait",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "description": "ALIGNMENT_CONTEXT_API_SECRET not configured"
@@ -549,6 +581,18 @@ export const openApiDocument = {
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "visibility",
+            "in": "query",
+            "required": false,
+            "description": "Set to public to return only the stripped public projection, without history.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "public"
+              ]
             }
           }
         ],

@@ -20,6 +20,7 @@ const navGroups: { label: string; items: { href: string; label: string; testId?:
       { href: '/visualization', label: 'Data Constellations' },
       { href: '/wiki', label: 'LLM Wiki' },
       { href: '/capabilities', label: 'Capabilities' },
+      { href: '/admin/bestiary', label: 'Bestiary', testId: 'nav-link-bestiary' },
     ],
   },
   {

@@ -1,6 +1,6 @@
 import { botsError, botsJson, botsMethodNotAllowed, botsReadGate } from '@/lib/bots/http';
 import { isBotId } from '@/lib/bots/schema';
-import { getBot } from '@/lib/bots/view';
+import { getBot, getPublicBot } from '@/lib/bots/view';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -16,9 +16,12 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     return botsError(request, 'invalid_agent_id', 'id');
   }
   if (typeof id !== 'string' || !isBotId(id)) return botsError(request, 'invalid_agent_id', 'id');
-  if (new URL(request.url).searchParams.size > 0) return botsError(request, 'invalid_filter');
+  const params = new URL(request.url).searchParams;
+  const isPublic =
+    params.size === 1 && params.getAll('visibility').length === 1 && params.get('visibility') === 'public';
+  if (params.size > 0 && !isPublic) return botsError(request, 'invalid_filter');
   try {
-    const result = getBot(id);
+    const result = isPublic ? getPublicBot(id) : getBot(id);
     if (!result) return botsError(request, 'not_found');
     return botsJson(result);
   } catch {

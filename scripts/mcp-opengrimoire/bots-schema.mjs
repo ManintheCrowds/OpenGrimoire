@@ -9,7 +9,10 @@ export const BOTS_HEARTBEAT_SCHEMA = {
     "bot_id": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
-      "description": "Existing team agent_id; checked by scanTeamAgentId."
+      "not": {
+        "const": "heartbeat"
+      },
+      "description": "Existing team agent_id; checked by scanTeamAgentId. The reserved id heartbeat is rejected case-insensitively."
     },
     "name": {
       "type": "string",
@@ -279,7 +282,10 @@ export const BOTS_HEARTBEAT_SCHEMA = {
       "items": {
         "type": "string",
         "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
-        "description": "Existing team agent_id; checked by scanTeamAgentId."
+        "not": {
+          "const": "heartbeat"
+        },
+        "description": "Existing team agent_id; checked by scanTeamAgentId. The reserved id heartbeat is rejected case-insensitively."
       },
       "maxItems": 20
     },

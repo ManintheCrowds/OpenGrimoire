@@ -34,6 +34,36 @@ export class BotProfileConflictError extends Error {
   }
 }
 
+export class BotPersonalLaneError extends Error {
+  constructor() {
+    super('personal_lane_locked');
+  }
+}
+
+export function isPersonalBot(botId: string): boolean {
+  return getSqlite()
+    .prepare('SELECT 1 FROM bot_personal_classifications WHERE bot_id = ?')
+    .get(botId) !== undefined;
+}
+
+export function listPersonalBotIds(): Set<string> {
+  const rows = getSqlite()
+    .prepare('SELECT bot_id FROM bot_personal_classifications')
+    .all() as { bot_id: string }[];
+  return new Set(rows.map((r) => r.bot_id));
+}
+
+/**
+ * Local operator override. Not exposed through HTTP or MCP. Releasing the marker does not itself
+ * publish anything: the next heartbeat must explicitly request public visibility.
+ */
+export function releasePersonalBot(botId: string): boolean {
+  const sqlite = getSqlite();
+  return sqlite
+    .transaction(() => sqlite.prepare('DELETE FROM bot_personal_classifications WHERE bot_id = ?').run(botId).changes > 0)
+    .immediate();
+}
+
 export function botProfileRetentionCutoff(now: Date = new Date()): string {
   if (!Number.isFinite(now.getTime())) throw new Error('invalid retention clock');
   return new Date(now.getTime() - RETENTION_MS).toISOString();
@@ -124,6 +154,11 @@ export function appendBotProfileRecord(
       const profile = checked.value.profile;
       const heartbeatId = checked.value.heartbeat_id;
       if (profile.provenance === 'seed' && !options.seed) throw new Error('seed provenance not allowed');
+
+      // Check before idempotent replays so an older public snapshot cannot be replayed as success.
+      if (profile.visibility === 'public' && (profile.lane === 'personal' || isPersonalBot(profile.bot_id))) {
+        throw new BotPersonalLaneError();
+      }
 
       const hash = createHash('sha256').update(canonicalProfile(profile)).digest('hex');
       const db = getDb();

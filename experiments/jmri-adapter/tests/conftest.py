@@ -187,7 +187,8 @@ class SidecarFactory:
             backend_id="stub",
             pinned_version="1.2.3",
             expected_sha256=artifact_sha256(self.install),
-            command=(os.path.realpath(sys.executable), str(self.install / "stub.py")),
+            # The sandbox exposes the system interpreter under /usr.
+            command=(os.path.realpath("/usr/bin/python3"), str(self.install / "stub.py")),
             env_allowlist=(),
             network_mode="none",
             readonly_mounts=(str(self.corpus),),

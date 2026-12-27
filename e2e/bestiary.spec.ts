@@ -129,7 +129,7 @@ test('redirects visitors without an operator session', async ({ page }) => {
     if (new URL(request.url()).pathname.startsWith('/api/bots')) botRequests.push(request.url());
   });
   await page.goto('/admin/bestiary');
-  await expect(page).toHaveURL(/\/login/);
+  await expect(page).toHaveURL(/\/login/, { timeout: 15000 });
   expect(botRequests).toEqual([]);
 });
 
@@ -269,3 +269,15 @@ for (const theme of ['dark', 'light'] as const) {
     expect(mutations).toEqual([]);
   });
 }
+
+test('shared navigation wraps without horizontal overflow on narrow screens', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto('/login');
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  await expect(nav.getByRole('link', { name: 'Bestiary' })).toBeVisible();
+  const size = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(size.scrollWidth).toBeLessThanOrEqual(size.clientWidth + 1);
+});

@@ -246,6 +246,59 @@ function runBootstrap(sqlite: Database.Database) {
       BEFORE INSERT ON team_status_records
       WHEN EXISTS (SELECT 1 FROM team_status_records WHERE id = NEW.id OR seq = NEW.seq)
       BEGIN SELECT RAISE(ABORT, 'team_status_records is append-only'); END;
+
+    -- Bot profiles (schema_version 1): append-only profile layer keyed by team agent_id.
+    -- The only permitted deletion is the 90-day retention prune.
+    CREATE TABLE IF NOT EXISTS bot_profile_records (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      id TEXT NOT NULL UNIQUE,
+      schema_version INTEGER NOT NULL,
+      bot_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      lane TEXT NOT NULL,
+      current_work TEXT,
+      active_routines_count INTEGER,
+      open_prs_json TEXT NOT NULL DEFAULT '[]',
+      pending_approvals_json TEXT NOT NULL DEFAULT '[]',
+      recent_trophies_json TEXT NOT NULL DEFAULT '[]',
+      skills_json TEXT NOT NULL DEFAULT '[]',
+      handoff_targets_json TEXT NOT NULL DEFAULT '[]',
+      usage_hint_json TEXT,
+      sprite_ref TEXT,
+      provenance TEXT NOT NULL,
+      visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private', 'public')),
+      last_seen_at TEXT,
+      heartbeat_id TEXT,
+      payload_hash TEXT NOT NULL,
+      received_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_bot_profile_records_bot_seq ON bot_profile_records(bot_id, seq DESC);
+    CREATE INDEX IF NOT EXISTS idx_bot_profile_records_received ON bot_profile_records(received_at);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_bot_profile_records_heartbeat
+      ON bot_profile_records(bot_id, heartbeat_id) WHERE heartbeat_id IS NOT NULL;
+    -- Exists only inside a retention transaction; holds the cutoff for that prune.
+    CREATE TABLE IF NOT EXISTS bot_profile_retention_guard (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      cutoff TEXT NOT NULL
+    );
+    CREATE TRIGGER IF NOT EXISTS bot_profile_records_no_update
+      BEFORE UPDATE ON bot_profile_records
+      BEGIN SELECT RAISE(ABORT, 'bot_profile_records is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS bot_profile_records_no_delete
+      BEFORE DELETE ON bot_profile_records
+      WHEN NOT EXISTS (
+        SELECT 1 FROM bot_profile_retention_guard
+        WHERE id = 1 AND OLD.received_at < cutoff
+      )
+      BEGIN SELECT RAISE(ABORT, 'bot_profile_records is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS bot_profile_records_no_replace
+      BEFORE INSERT ON bot_profile_records
+      WHEN EXISTS (
+        SELECT 1 FROM bot_profile_records
+        WHERE id = NEW.id OR seq = NEW.seq
+           OR (NEW.heartbeat_id IS NOT NULL AND bot_id = NEW.bot_id AND heartbeat_id = NEW.heartbeat_id)
+      )
+      BEGIN SELECT RAISE(ABORT, 'bot_profile_records is append-only'); END;
   `);
 
   const hasHarnessProfileColumn = sqlite

@@ -10,6 +10,7 @@ identifier as the team `agent_id`; live state remains in `team_status_records`
 |---|---|---|---|
 | `/api/bots/heartbeat` | POST | `x-alignment-context-key` | Append a profile snapshot |
 | `/api/bots` | GET | `x-brain-map-key` or operator session | Latest profiles joined with latest team status |
+| `/api/bots/digest` | GET | `x-brain-map-key` or operator session | Read-only digest of recorded changes |
 | `/api/bots/:id` | GET | `x-brain-map-key` or operator session | One joined entry and the latest 20 history summaries |
 
 The dashboard read key is not accepted on these routes. Writes require
@@ -133,6 +134,32 @@ more than five minutes ahead of the server clock is rejected with `invalid_times
 
 `source_missing` describes a missing or invalid profile or a missing team status.
 `source_missing_fields` explains individual null fields.
+
+## Time-lapse digest
+
+`GET /api/bots/digest?window=8h|24h|7d` or `GET /api/bots/digest?since=<ISO timestamp>`
+returns a deterministic summary of retained profile and team status records. The default is
+`24h`. The timestamp must include a timezone and cannot be in the future. The interval excludes
+its start and includes its end. Unknown, repeated, or conflicting parameters are rejected.
+
+Items are ordered by operator decisions, failures and blockers, completed work and recoveries,
+then other recorded changes. Repeated heartbeats and minor updates are counted separately.
+Unresolved decisions and issues from before the interval are included and marked as carried over;
+they do not increase the count of recorded changes. The response contains at most 200 items.
+Times are displayed in America/Chicago (CT).
+
+`visibility=private` limits the operator digest to private bots. `visibility=public` includes only
+currently public, non-personal bots and only records made while those bots were public. It omits
+tasks, approvals, blockers, trophies, and other internal details.
+
+If a pre-existing bot has the identifier `digest`, a request to this path without parameters, or
+with only `visibility=public`, still returns that bot's detail view. Add `window` or `since` to
+request the digest.
+
+The `/admin/bestiary` panel stores only a visit timestamp in browser-local storage. The first
+successful visit establishes that timestamp and shows the last day. **Mark checked now** saves the
+displayed digest's end time for the next visit and leaves the current view unchanged. If browser
+storage is unavailable, the cursor remains in memory.
 
 ## Storage and retention
 

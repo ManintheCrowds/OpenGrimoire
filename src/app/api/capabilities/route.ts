@@ -298,6 +298,11 @@ const CAPABILITIES = {
       auth: 'BRAIN_MAP_SECRET required (503 when unset): x-brain-map-key or OpenGrimoire operator session cookie. One bot and recent history summaries',
     },
     {
+      path: '/api/bots/digest',
+      methods: ['GET'],
+      auth: 'BRAIN_MAP_SECRET required (503 when unset): x-brain-map-key or OpenGrimoire operator session cookie. Read-only digest of recorded changes; see docs/BOTS_INTAKE.md',
+    },
+    {
       path: '/api/bots/heartbeat',
       methods: ['POST'],
       auth: 'ALIGNMENT_CONTEXT_API_SECRET required (503 when unset): x-alignment-context-key. Append-only advisory bot profile; visibility defaults to private',

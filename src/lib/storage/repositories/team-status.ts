@@ -136,3 +136,29 @@ export function listTeamStatusHistory(options: {
     next_cursor: hasMore && page.length ? String(page[page.length - 1].seq) : null,
   };
 }
+
+/**
+ * Team status records in (since, until], plus the latest earlier record per agent as a baseline.
+ * Returns an empty list on databases that predate the team status table.
+ */
+export function listTeamStatusForDigest(since: string, until: string): TeamStatusRecord[] {
+  const sqlite = getSqlite();
+  const exists = sqlite
+    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'team_status_records'")
+    .get();
+  if (!exists) return [];
+  const rows = sqlite
+    .prepare(
+      `SELECT * FROM team_status_records
+       WHERE received_at <= ?
+         AND (received_at > ?
+           OR seq IN (
+             SELECT MAX(seq) FROM team_status_records
+             WHERE received_at <= ?
+             GROUP BY agent_id
+           ))
+       ORDER BY seq ASC`,
+    )
+    .all(until, since, since) as Row[];
+  return rows.map(rowToRecord);
+}

@@ -230,6 +230,48 @@ export function listLatestBotProfiles(now: Date = new Date()): BotProfileRecord[
     .map(decode);
 }
 
+/**
+ * Retained profile records for a digest: every record in (since, now], plus the latest earlier
+ * record per bot as a baseline. Expired rows are ignored without writing; normal bot reads prune them.
+ */
+export function listBotProfilesForDigest(since: string, now: Date = new Date()): BotProfileRecord[] {
+  const cutoff = botProfileRetentionCutoff(now);
+  const until = now.toISOString();
+  return getDb()
+    .select()
+    .from(botProfileRecords)
+    .where(
+      and(
+        sql`${botProfileRecords.receivedAt} >= ${cutoff}`,
+        sql`${botProfileRecords.receivedAt} <= ${until}`,
+        sql`(${botProfileRecords.receivedAt} > ${since} OR ${botProfileRecords.seq} IN (
+          SELECT MAX(seq) FROM bot_profile_records
+          WHERE received_at >= ${cutoff} AND received_at <= ${since}
+          GROUP BY bot_id
+        ))`,
+      ),
+    )
+    .orderBy(botProfileRecords.seq)
+    .all()
+    .map(decode);
+}
+
+/** All retained profile records up to now, used to establish visibility at each historical time. */
+export function listRetainedBotProfilesForDigest(now: Date = new Date()): BotProfileRecord[] {
+  return getDb()
+    .select()
+    .from(botProfileRecords)
+    .where(
+      and(
+        sql`${botProfileRecords.receivedAt} >= ${botProfileRetentionCutoff(now)}`,
+        sql`${botProfileRecords.receivedAt} <= ${now.toISOString()}`,
+      ),
+    )
+    .orderBy(botProfileRecords.seq)
+    .all()
+    .map(decode);
+}
+
 export function listBotProfileHistory(botId: string, limit = 20, now: Date = new Date()): BotProfileRecord[] {
   pruneExpiredBotProfiles(now);
   const capped = Math.max(1, Math.min(20, Math.trunc(limit) || 1));

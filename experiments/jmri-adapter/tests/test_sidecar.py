@@ -103,8 +103,8 @@ def test_missing_isolation_tool_fails_closed(sidecar, monkeypatch, no_launch):
 
 def test_readonly_file_mode(sidecar):
     def run():
-        return sidecar.runner(
-            backend_id="dbhub",
+        return sidecar.approved(
+            "dbhub",
             readonly_mounts=(str(sidecar.db),),
             require_readonly_file_mode=True,
         ).run("search", SEARCH)
@@ -122,7 +122,8 @@ def test_readonly_file_mode(sidecar):
 
 
 def test_dbhub_requires_readonly_mode(sidecar, no_launch):
-    assert reason(sidecar.runner(backend_id="dbhub").run("search", SEARCH)) == "readonly_required"
+    assert reason(sidecar.approved("dbhub").run("search", SEARCH)) == "readonly_required"
+    (sidecar.install / "version.json").write_text(json.dumps({"version": "1.2.3"}))
     assert reason(sidecar.runner(require_readonly_file_mode=True, readonly_mounts=()).run(
         "search", SEARCH)) == "readonly_required"
 
@@ -199,6 +200,7 @@ def test_invalid_specs(sidecar, no_launch, changes):
 
 
 def test_overlapping_state_rejected(sidecar, no_launch):
+    sidecar.corpus.chmod(0o700)
     runner = sidecar.runner(state_dir=str(sidecar.corpus))
     assert reason(runner.run("search", SEARCH)) == "invalid_spec"
 

@@ -174,3 +174,27 @@ any retrieval backend.
   modify, to avoid changes between verification and mounting.
 - Audit and trace records are kept in memory for the lifetime of the router or
   runner. Supply an audit callback to persist events.
+
+## Additional enforcement
+
+- Executable paths must be normalized absolute paths. An executable inside the
+  pinned installation must resolve to that installation or to the system
+  directory `/usr`.
+- Known backends must use their approved versions: qmd 2.9.0, context-mode
+  2.2.25, MinerU 4.5.6, dbhub 2.7.2, and jCodeMunch 1.108.571. jCodeMunch must
+  use `unshare_rn`.
+- A persistent state directory must be owned by the current user and have no
+  group or other permissions, for example `0700`.
+- Inside the sandbox, a launcher using `/usr/bin/python3` installs a seccomp
+  filter. Creating an internet or other non-local socket is denied and recorded
+  by the adapter. The call then fails and that `SidecarRunner` is quarantined
+  until the operator reviews it and creates a new runner. Unix-domain and
+  netlink sockets remain available for local communication, and io_uring is
+  disabled. This monitor supports Linux x86_64 and aarch64.
+- Sidecars may report only the standard jMRI error codes and
+  `INCOMPLETE_SOURCE`. Any other backend error becomes `INDEX_ERROR`.
+- `retrieve` with `verify: true` requires a `content_hash` and either
+  `content_verified: true` or `source_drift: true`.
+- Returned identifiers must be logical identifiers, not absolute filesystem
+  paths.
+- The router writes its success audit event before persisting token savings.

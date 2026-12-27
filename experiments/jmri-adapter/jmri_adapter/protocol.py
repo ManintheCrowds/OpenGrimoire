@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from dataclasses import dataclass, fields
 from datetime import datetime
 from enum import Enum
@@ -78,6 +79,10 @@ REASONS = frozenset(
         "audit_error",
         "backend_error",
         "required_call_skipped",
+        "egress_attempt",
+        "backend_quarantined",
+        "state_not_private",
+        "verification_missing",
     }
 )
 
@@ -138,8 +143,28 @@ def validate_repo(value: Any) -> str:
     return repo
 
 
+def _unsafe_id(value: str) -> bool:
+    return (
+        value.startswith(("/", "~"))
+        or chr(92) in value
+        or value.lower().startswith("file:")
+        or re.match(r"^[A-Za-z]:/", value) is not None
+        or ".." in value.split("::", 1)[0].split("/")
+    )
+
+
 def validate_id(value: Any) -> str:
-    return _text(value, ErrorCode.INVALID_ID)
+    value = _text(value, ErrorCode.INVALID_ID)
+    if _unsafe_id(value):
+        raise JMRIError(ErrorCode.INVALID_ID)
+    return value
+
+
+def _result_id(value: Any) -> str:
+    value = _rtext(value)
+    if _unsafe_id(value):
+        raise _bad()
+    return value
 
 
 def _optional(value: Any, fn):
@@ -360,7 +385,7 @@ class SearchHit(_Model):
                 raise _bad()
             score = float(score)
         return cls(
-            id=_rtext(d["id"]),
+            id=_result_id(d["id"]),
             kind=_rtext(d["kind"], limit=64),
             name=_rtext(d["name"]),
             file=_relative_file(d["file"]),
@@ -386,6 +411,7 @@ class RetrievedItem(_Model):
     end_line: int | None = None
     content_hash: str | None = None
     source_drift: bool | None = None
+    content_verified: bool | None = None
     truncated: bool | None = None
 
     @classmethod
@@ -399,7 +425,7 @@ class RetrievedItem(_Model):
         if line is not None and end is not None and end < line:
             raise _bad()
         return cls(
-            id=_rtext(d["id"]),
+            id=_result_id(d["id"]),
             kind=_rtext(d["kind"], limit=64),
             file=_relative_file(d["file"]),
             source=_optional(d.get("source"), body),
@@ -408,6 +434,7 @@ class RetrievedItem(_Model):
             end_line=end,
             content_hash=_optional(d.get("content_hash"), lambda v: _rtext(v, limit=256)),
             source_drift=_optional(d.get("source_drift"), _bool),
+            content_verified=_optional(d.get("content_verified"), _bool),
             truncated=_optional(d.get("truncated"), _bool),
         )
 
@@ -448,7 +475,7 @@ class MetadataResult(_Model):
             elif k == "indexed_at":
                 out[k] = _timestamp(v)
             elif k == "id":
-                out[k] = _rtext(v)
+                out[k] = _result_id(v)
             elif k == "file":
                 out[k] = _relative_file(v)
             elif k == "languages":
@@ -470,6 +497,7 @@ class Meta:
     license_id: str | None = None
     deployment_scope: str | None = None
     call_id: str | None = None
+    licenses: tuple[tuple[str, str], ...] | None = None
 
     def __post_init__(self) -> None:
         for value in (self.tokens_saved, self.total_tokens_saved, self.response_tokens,
@@ -491,6 +519,11 @@ class Meta:
             value = getattr(self, name)
             if value is not None:
                 out[name] = value
+        if self.licenses is not None:
+            out["licenses"] = [
+                {"license_id": license_id, "deployment_scope": scope}
+                for license_id, scope in self.licenses
+            ]
         return out
 
 

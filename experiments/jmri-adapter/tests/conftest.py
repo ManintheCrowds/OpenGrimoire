@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import socket
@@ -59,10 +60,16 @@ class FakeBackend:
         ])
 
     def retrieve(self, request):
-        return self._call("retrieve", request, {
+        result = {
             "id": request.id, "kind": "section", "file": "notes.md",
             "content": "Synthetic content.", "line": 1, "end_line": 1,
-        })
+        }
+        if request.verify:
+            result.update({
+                "content_hash": hashlib.sha256(b"Synthetic content.").hexdigest(),
+                "content_verified": True,
+            })
+        return self._call("retrieve", request, result)
 
     def metadata(self, request):
         if request.id:
@@ -169,7 +176,8 @@ class SidecarFactory:
         self.db = self.corpus / "data.sqlite"
         self.db.write_bytes(b"synthetic database")
         self.state = tmp_path / "state"
-        self.state.mkdir()
+        self.state.mkdir(mode=0o700)
+        self.state.chmod(0o700)
         (self.install / "stub.py").write_text(STUB)
         (self.install / "version.json").write_text(json.dumps({"version": "1.2.3"}))
         (self.install / "targets.json").write_text(json.dumps([str(self.db)]))
@@ -203,6 +211,19 @@ class SidecarFactory:
         )
         values.update(changes)
         return SidecarSpec(**values)
+
+    def approved(self, backend_id, **changes):
+        # Configure the fixture with the approved version for a known backend.
+        from jmri_adapter.sidecar import KNOWN_VERSIONS
+        import re
+        canonical = re.sub(r"[^a-z0-9]", "", backend_id.lower())
+        for known, version in KNOWN_VERSIONS.items():
+            if known in canonical:
+                (self.install / "version.json").write_text(json.dumps({"version": version}))
+                changes.setdefault("pinned_version", version)
+        if "jcodemunch" in canonical:
+            changes.setdefault("network_mode", "unshare_rn")
+        return self.runner(backend_id=backend_id, **changes)
 
     def runner(self, *, policy=None, audit=None, **changes) -> SidecarRunner:
         return SidecarRunner(self.spec(**changes), policy=policy, audit=audit)

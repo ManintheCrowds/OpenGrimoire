@@ -15,6 +15,7 @@ ALLOWED_FILES = {
     "requirements.in",
     "requirements.txt",
     "jmri_adapter/__init__.py",
+    "jmri_adapter/egress.py",
     "jmri_adapter/protocol.py",
     "jmri_adapter/license_policy.py",
     "jmri_adapter/sidecar.py",
@@ -23,6 +24,7 @@ ALLOWED_FILES = {
     "tests/test_protocol_router.py",
     "tests/test_sidecar.py",
     "tests/test_static.py",
+    "tests/test_review_regressions.py",
 }
 IGNORED_DIRS = {".venv", "__pycache__", ".pytest_cache"}
 

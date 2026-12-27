@@ -13,14 +13,17 @@ import signal
 import stat
 import subprocess
 import sys
+import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Callable, Mapping
 
+from .egress import EgressMonitor
 from .license_policy import CallerPolicy, LicenseTag
 from .protocol import (
+    STANDARD_ERROR_CODES,
     ErrorCode,
     JMRIError,
     Meta,
@@ -46,6 +49,21 @@ _FORBIDDEN_PREFIXES = ("LD_", "DYLD_", "PYTHON", "PERL", "RUBY", "XDG_")
 _SHELLS = {"sh", "bash", "dash", "zsh", "ksh", "fish", "env", "busybox"}
 
 AuditSink = Callable[[Mapping[str, Any]], None]
+
+# Versions approved for the known retrieval backends.
+KNOWN_VERSIONS = MappingProxyType(
+    {
+        "qmd": "2.9.0",
+        "contextmode": "2.2.25",
+        "mineru": "4.5.6",
+        "dbhub": "2.7.2",
+        "jcodemunch": "1.108.571",
+    }
+)
+
+# Error codes an untrusted backend may report. Adapter policy decisions are
+# never accepted from backend output.
+BACKEND_ERROR_CODES = STANDARD_ERROR_CODES | {"INCOMPLETE_SOURCE"}
 
 
 def _violation(reason: str = "invalid_spec") -> JMRIError:
@@ -248,7 +266,7 @@ def _validate_spec(spec: SidecarSpec) -> None:
         raise _violation()
     if any(not isinstance(a, str) or "\x00" in a for a in spec.command):
         raise _violation()
-    if not os.path.isabs(spec.command[0]):
+    if not os.path.isabs(spec.command[0]) or os.path.normpath(spec.command[0]) != spec.command[0]:
         raise _violation()
     if any(Path(a).name in _SHELLS for a in spec.command[:1]):
         raise _violation()
@@ -278,15 +296,25 @@ def _validate_spec(spec: SidecarSpec) -> None:
     # The executable itself, or the script passed to a system interpreter,
     # must be covered by the pinned artifact.
     executable = Path(spec.command[0])
-    if not _within(executable, artifact):
+    resolved_executable = Path(os.path.realpath(executable))
+    if _within(executable, artifact):
+        if not (
+            _within(resolved_executable, artifact)
+            or _within(resolved_executable, Path("/usr"))
+        ):
+            raise _violation()
+    else:
         if (
             len(spec.command) < 2
-            or not _within(Path(os.path.realpath(executable)), Path("/usr"))
+            or not _within(resolved_executable, Path("/usr"))
             or not os.path.isabs(spec.command[1])
             or not _within(Path(spec.command[1]), artifact)
             or os.path.normpath(spec.command[1]) != spec.command[1]
+            or not _within(Path(os.path.realpath(spec.command[1])), artifact)
         ):
             raise _violation()
+    if resolved_executable.name in _SHELLS:
+        raise _violation()
 
     if not isinstance(spec.readonly_mounts, tuple):
         raise _violation()
@@ -304,6 +332,9 @@ def _validate_spec(spec: SidecarSpec) -> None:
         state = _path(spec.state_dir)
         if not state.is_dir():
             raise _violation()
+        state_stat = state.stat()
+        if state_stat.st_mode & 0o077 or state_stat.st_uid != os.getuid():
+            raise _violation("state_not_private")
         if any(state == r or _within(state, r) or _within(r, state) for r in reserved):
             raise _violation()
         for p in [artifact, *mounts]:
@@ -331,7 +362,14 @@ def _validate_spec(spec: SidecarSpec) -> None:
     if installed != spec.pinned_version:
         raise _violation("version_mismatch")
 
-    is_dbhub = "dbhub" in re.sub(r"[^a-z0-9]", "", spec.backend_id.lower())
+    canonical = re.sub(r"[^a-z0-9]", "", spec.backend_id.lower())
+    for known, approved in KNOWN_VERSIONS.items():
+        if known in canonical and spec.pinned_version != approved:
+            raise _violation("version_mismatch")
+    if "jcodemunch" in canonical and spec.network_mode != "unshare_rn":
+        raise _violation("network_not_isolated")
+
+    is_dbhub = "dbhub" in canonical
     if is_dbhub and not spec.require_readonly_file_mode:
         raise _violation("readonly_required")
     if spec.require_readonly_file_mode:
@@ -367,7 +405,7 @@ def build_environment(spec: SidecarSpec, source: Mapping[str, str] | None = None
     return env
 
 
-def build_command(spec: SidecarSpec) -> list[str]:
+def build_command(spec: SidecarSpec, monitor: EgressMonitor | None = None) -> list[str]:
     """Build an isolated launch command. There is no unisolated fallback."""
     if sys.platform != "linux":
         raise JMRIError(ErrorCode.BACKEND_UNAVAILABLE, "isolation_unavailable")
@@ -406,7 +444,10 @@ def build_command(spec: SidecarSpec) -> list[str]:
     mounts = sorted(set((spec.artifact_path, *spec.readonly_mounts)), key=lambda p: (len(Path(p).parts), p))
     for p in mounts:
         cmd += ["--ro-bind", p, p]
-    cmd += ["--chdir", "/state", "--", *spec.command]
+    command = list(spec.command)
+    if monitor is not None:
+        command = monitor.wrap(command)
+    cmd += ["--chdir", "/state", "--", *command]
     return cmd
 
 
@@ -425,7 +466,8 @@ def _kill(proc: subprocess.Popen) -> None:
 
 
 def _exchange(cmd: list[str], env: dict[str, str], payload: bytes,
-              timeout: float, cap: int) -> tuple[bytes, int]:
+              timeout: float, cap: int,
+              monitor: EgressMonitor | None = None) -> tuple[bytes, int]:
     try:
         proc = subprocess.Popen(
             cmd,
@@ -435,6 +477,7 @@ def _exchange(cmd: list[str], env: dict[str, str], payload: bytes,
             env=env,
             cwd="/",
             close_fds=True,
+            pass_fds=() if monitor is None else (monitor.child_fd,),
             start_new_session=True,
         )
     except OSError:
@@ -446,6 +489,8 @@ def _exchange(cmd: list[str], env: dict[str, str], payload: bytes,
     deadline = time.monotonic() + timeout
     sel = selectors.DefaultSelector()
     try:
+        if monitor is not None:
+            monitor.start()
         assert proc.stdin and proc.stdout and proc.stderr
         for stream in (proc.stdin, proc.stdout, proc.stderr):
             os.set_blocking(stream.fileno(), False)
@@ -506,11 +551,10 @@ def decode_backend_output(data: bytes) -> BackendResponse:
     if obj.get("ok") is False:
         if set(obj) - {"v", "ok", "code", "detail", "message", "_meta"}:
             raise JMRIError(ErrorCode.INDEX_ERROR, "invalid_response")
-        try:
-            code = ErrorCode(obj.get("code"))
-        except (ValueError, TypeError):
-            raise JMRIError(ErrorCode.INDEX_ERROR, "invalid_response") from None
-        raise JMRIError(code, "backend_error")
+        code = obj.get("code")
+        if not isinstance(code, str) or code not in BACKEND_ERROR_CODES:
+            raise JMRIError(ErrorCode.INDEX_ERROR, "invalid_response")
+        raise JMRIError(ErrorCode(code), "backend_error")
     if obj.get("ok") is not True or "result" not in obj:
         raise JMRIError(ErrorCode.INDEX_ERROR, "invalid_response")
     if set(obj) - {"v", "ok", "result", "truncated", "_meta", "raw_bytes"}:
@@ -533,6 +577,13 @@ class SidecarRunner:
         self.policy = CallerPolicy() if policy is None else policy
         self._audit = audit
         self._events: list[Mapping[str, Any]] = []
+        self._quarantined = False
+        self._quarantine_lock = threading.Lock()
+
+    @property
+    def quarantined(self) -> bool:
+        with self._quarantine_lock:
+            return self._quarantined
 
     @property
     def audit_events(self) -> tuple[Mapping[str, Any], ...]:
@@ -571,16 +622,38 @@ class SidecarRunner:
                 getattr(self.spec, "license_tag", None),
                 getattr(self.spec, "backend_id", None),
             )
+            self._check_quarantine()
             validate_spec(self.spec)
             payload = canonical_json({"v": 1, "op": safe_op, **request.to_dict()}) + b"\n"
-            cmd = build_command(self.spec)
-            output, total = _exchange(
-                cmd,
-                build_environment(self.spec),
-                payload,
-                float(self.spec.timeout_sec),
-                self.spec.max_output_bytes,
-            )
+            monitor = EgressMonitor()
+            try:
+                cmd = build_command(self.spec, monitor)
+                failure = None
+                try:
+                    output, total = _exchange(
+                        cmd,
+                        build_environment(self.spec),
+                        payload,
+                        float(self.spec.timeout_sec),
+                        self.spec.max_output_bytes,
+                        monitor,
+                    )
+                except Exception as exc:
+                    failure = exc
+                try:
+                    monitor.finish()
+                except JMRIError:
+                    if monitor.attempted:
+                        with self._quarantine_lock:
+                            self._quarantined = True
+                        raise
+                    if failure is None:
+                        raise
+                if failure is not None:
+                    raise failure
+            finally:
+                monitor.close()
+            self._check_quarantine()
             response = decode_backend_output(output)
             truncated = response.truncated
             if isinstance(response.result, dict) and "truncated" in response.result:
@@ -595,8 +668,13 @@ class SidecarRunner:
             err = JMRIError(ErrorCode.INDEX_ERROR, "backend_error")
             self._emit(safe_op, "error", err)
             raise err from None
+        response = replace(response, truncated=truncated)
         self._emit(safe_op, "ok", None, total, truncated)
         return response
+
+    def _check_quarantine(self) -> None:
+        if self.quarantined:
+            raise JMRIError(ErrorCode.BACKEND_POLICY_VIOLATION, "backend_quarantined")
 
     def run(self, operation: str, params: Mapping[str, Any] | None = None) -> dict[str, Any]:
         """Return a structured envelope for either success or failure."""

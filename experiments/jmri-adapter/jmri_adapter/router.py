@@ -31,13 +31,14 @@ from .protocol import (
     SearchRequest,
     canonical_json,
     estimate_savings,
+    _nonneg,
     normalize_operation,
     parse_request,
     propagation_truncated,
     strict_json_loads,
     validate_repo,
 )
-from .sidecar import BACKEND_ID, AuditSink, BackendResponse, SidecarRunner
+from .sidecar import BACKEND_ERROR_CODES, BACKEND_ID, AuditSink, BackendResponse, SidecarRunner
 
 
 @runtime_checkable
@@ -145,9 +146,12 @@ class SavingsLedger:
         with self._locked():
             return self._read()
 
-    def add(self, amount: int) -> int:
+    def add(self, amount: int, *, before_commit=None) -> int:
+        _nonneg(amount, ErrorCode.INVALID_REQUEST)
         with self._locked():
             total = self._read() + amount
+            if before_commit is not None:
+                before_commit(total)
             if amount == 0:
                 return total
             tmp = None
@@ -275,7 +279,16 @@ class Router:
 
     @staticmethod
     def _invoke(reg: _Registration, operation: str, request: Any) -> BackendResponse:
-        response = getattr(reg.backend, operation)(request)
+        try:
+            response = getattr(reg.backend, operation)(request)
+        except JMRIError as exc:
+            # SidecarRunner raises its own enforcement errors; its decoder
+            # already restricts errors reported by the sidecar itself.
+            if isinstance(reg.backend, SidecarBackend):
+                raise
+            if exc.code.value in BACKEND_ERROR_CODES:
+                raise
+            raise JMRIError(ErrorCode.INDEX_ERROR, "invalid_response") from None
         if not isinstance(response, BackendResponse):
             raise JMRIError(ErrorCode.INDEX_ERROR, "invalid_response")
         propagation_truncated(response.truncated)
@@ -385,6 +398,11 @@ class Router:
                     item = RetrievedItem.parse(response.result)
                     if item.id != request.id:
                         raise JMRIError(ErrorCode.INDEX_ERROR, "invalid_response")
+                    if request.verify:
+                        verified = item.content_verified is True and item.source_drift is not True
+                        drifted = item.source_drift is True and item.content_verified is not True
+                        if not item.content_hash or not (verified or drifted):
+                            raise JMRIError(ErrorCode.INDEX_ERROR, "verification_missing")
                     truncated = propagation_truncated(truncated, bool(item.truncated))
                     result = item.to_dict()
                 elif isinstance(request, MetadataRequest):
@@ -403,24 +421,50 @@ class Router:
                 raise JMRIError(ErrorCode.BACKEND_POLICY_VIOLATION, "output_limit")
             raw = self._raw_bytes(used)
             saved = estimate_savings(raw, size)
-            total = self._ledger.add(saved)
-            envelope = Response(
-                result=result,
-                truncated=truncated,
-                meta=Meta(
-                    tokens_saved=saved,
-                    total_tokens_saved=total,
-                    response_tokens=size // 4,
-                    naive_tokens=raw // 4,
-                    retrieval_engine=f"jmri-adapter/{backend_id}" if backend_id else "jmri-adapter",
-                    timing_ms=round((time.monotonic() - started) * 1000, 3),
-                    license_id=tag.license_id if tag else None,
-                    deployment_scope=DeploymentScope(tag.deployment_scope).value if tag else None,
-                    call_id=call_id,
-                ),
-            ).to_dict()
             record = CallRecord(call_id, op, backend_id, "ok", truncated)
-            self._emit(record, None)
+            license_id = tag.license_id if tag else None
+            scope = DeploymentScope(tag.deployment_scope).value if tag else None
+            licenses = None
+            if isinstance(request, DiscoverRequest):
+                licenses = tuple(dict.fromkeys(
+                    (entry["backend"]["license_id"], entry["backend"]["deployment_scope"])
+                    for entry in result
+                ))
+                if len(licenses) == 1:
+                    license_id, scope = licenses[0]
+                elif not licenses:
+                    # No backend contributed data; report the adapter's license.
+                    license_id, scope = "MIT", DeploymentScope.PUBLIC_OK.value
+                else:
+                    license_id = "multiple"
+                    scope = (
+                        DeploymentScope.PERSONAL_INTERNAL_ONLY.value
+                        if any(pair[1] == DeploymentScope.PERSONAL_INTERNAL_ONLY.value for pair in licenses)
+                        else DeploymentScope.PUBLIC_OK.value
+                    )
+
+            envelope = {}
+
+            def before_commit(total):
+                envelope.update(Response(
+                    result=result,
+                    truncated=truncated,
+                    meta=Meta(
+                        tokens_saved=saved,
+                        total_tokens_saved=total,
+                        response_tokens=size // 4,
+                        naive_tokens=raw // 4,
+                        retrieval_engine=f"jmri-adapter/{backend_id}" if backend_id else "jmri-adapter",
+                        timing_ms=round((time.monotonic() - started) * 1000, 3),
+                        license_id=license_id,
+                        deployment_scope=scope,
+                        call_id=call_id,
+                        licenses=licenses,
+                    ),
+                ).to_dict())
+                self._emit(record, None)
+
+            self._ledger.add(saved, before_commit=before_commit)
             self._calls.append(record)
             return envelope
         except Exception as exc:
@@ -440,6 +484,11 @@ class Router:
                 total = 0
             # Do not disclose license details of a denied backend.
             visible = tag if error.code != ErrorCode.LICENSE_SCOPE_DENIED else None
+            if visible is None and backend_id is not None and error.code != ErrorCode.LICENSE_SCOPE_DENIED:
+                try:
+                    visible = self._gate(self._backends[backend_id])
+                except Exception:
+                    visible = None
             return Response(
                 error=error,
                 meta=Meta(

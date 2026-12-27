@@ -674,14 +674,17 @@
 }
 
 .bestiary[data-theme="grimoire-gold"] .bestiary-card-name {
-  padding-right: 34px;
   min-height: 24px;
 }
 
-.bestiary[data-theme="grimoire-gold"] .bestiary-card-info > .bestiary-freshness {
+.bestiary[data-theme="grimoire-gold"] .bestiary-card-freshness {
   display: block;
-  min-height: 19px;
-  line-height: 19px;
+  min-height: 28px;
+  padding-right: 38px;
+  line-height: 28px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .bestiary[data-theme="grimoire-gold"] .bestiary-provenance-chip {

@@ -198,13 +198,25 @@ for (const theme of ['dark', 'light'] as const) {
     expect(Math.abs(bounds.width - bounds.viewport)).toBeLessThanOrEqual(1);
     expect(Math.abs(bounds.top - bounds.navBottom)).toBeLessThanOrEqual(2);
 
-    const freshnessOffsets = await plate.locator('.bestiary-card').evaluateAll((cards) =>
-      cards.map((element) => {
-        const fresh = element.querySelector('.bestiary-card-info > .bestiary-freshness')!;
-        return Math.round(fresh.getBoundingClientRect().top - element.getBoundingClientRect().top);
-      }),
-    );
-    expect(Math.max(...freshnessOffsets) - Math.min(...freshnessOffsets)).toBeLessThanOrEqual(2);
+    const freshnessOffsets = () =>
+      plate.locator('.bestiary-card').evaluateAll((cards) =>
+        cards.map((element) => {
+          const fresh = element.querySelector('.bestiary-card-freshness')!;
+          return Math.round(fresh.getBoundingClientRect().top - element.getBoundingClientRect().top);
+        }),
+      );
+    const offsets = await freshnessOffsets();
+    expect(Math.max(...offsets) - Math.min(...offsets)).toBeLessThanOrEqual(2);
+
+    // Wider fallback fonts can wrap card names; freshness must remain aligned.
+    await builder.locator('.bestiary-card-name').evaluate((element) => {
+      (element as HTMLElement).style.fontSize = '40px';
+    });
+    const wrappedOffsets = await freshnessOffsets();
+    expect(Math.max(...wrappedOffsets) - Math.min(...wrappedOffsets)).toBeLessThanOrEqual(2);
+    await builder.locator('.bestiary-card-name').evaluate((element) => {
+      (element as HTMLElement).style.removeProperty('font-size');
+    });
 
     for (const element of await plate.locator('.bestiary-card').all()) {
       const cardBox = (await element.boundingBox())!;

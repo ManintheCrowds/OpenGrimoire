@@ -109,6 +109,9 @@ export function BestiaryCard({
           <span className="bestiary-sr"> · not live</span>
         </span>
       ) : null}
+      <span className="bestiary-freshness bestiary-card-freshness" data-freshness={bot.freshness}>
+        {freshness}
+      </span>
       <span className="bestiary-card-main">
         <BestiarySprite bot={bot} size={64} animate={animate} />
         <span className="bestiary-card-info">
@@ -116,9 +119,6 @@ export function BestiaryCard({
           <span className="bestiary-lane">{laneLabel(bot.lane)}</span>
           <span className="bestiary-badges">
             <StatusPill bot={bot} />
-          </span>
-          <span className="bestiary-freshness" data-freshness={bot.freshness}>
-            {freshness}
           </span>
         </span>
       </span>

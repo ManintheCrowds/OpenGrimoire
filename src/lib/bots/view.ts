@@ -180,7 +180,24 @@ export function buildBotEntry(
 
 export type BotEntry = ReturnType<typeof buildBotEntry>;
 
+export const BOT_TRIAGE = ['active_now', 'needs_operator', 'blocked', 'stale_or_offline'] as const;
+export type BotTriage = (typeof BOT_TRIAGE)[number];
+
+function matchesTriage(e: BotEntry, triage: BotTriage): boolean {
+  switch (triage) {
+    case 'active_now':
+      return e.active_now;
+    case 'needs_operator':
+      return e.needs_andre;
+    case 'blocked':
+      return e.effective_status === 'blocked';
+    case 'stale_or_offline':
+      return e.effective_status === 'stale' || e.effective_status === 'offline';
+  }
+}
+
 export type BotFilters = {
+  triage?: BotTriage;
   lane?: string;
   status?: string;
   has_pending_approvals?: boolean;
@@ -214,6 +231,10 @@ export function parseBotFilters(params: URLSearchParams): { ok: true; value: Bot
       case 'visibility':
         if (!includes(BOT_VISIBILITY, v)) return { ok: false };
         value.visibility = v;
+        break;
+      case 'triage':
+        if (!includes(BOT_TRIAGE, v)) return { ok: false };
+        value.triage = v as BotTriage;
         break;
       case 'provenance':
         if (!includes(BOT_PROVENANCE, v)) return { ok: false };
@@ -285,8 +306,9 @@ function allEntries(now: Date): BotEntry[] {
 }
 
 function rank(e: BotEntry): number {
-  if (e.effective_status === 'stale' || e.effective_status === 'offline') return 4;
+  // Bots waiting on the operator come first, even when their data is stale or offline.
   if (e.needs_andre) return 0;
+  if (e.effective_status === 'stale' || e.effective_status === 'offline') return 4;
   if (e.effective_status === 'blocked') return 1;
   if (e.effective_status === 'active') return 2;
   return 3;
@@ -350,6 +372,10 @@ export function parseBotListQuery(
     return { ok: false, error: 'invalid_filter', field: 'has_pending_approvals' };
   }
 
+  if (filters.value.visibility === 'public' && filters.value.triage === 'needs_operator') {
+    return { ok: false, error: 'invalid_filter', field: 'triage' };
+  }
+
   let limit = BOTS_LIST_DEFAULT_LIMIT;
   const limits = params.getAll('limit');
   if (limits.length > 1) return { ok: false, error: 'invalid_pagination', field: 'limit' };
@@ -377,7 +403,7 @@ export function listBots(
   pagination: BotPagination = { limit: BOTS_LIST_DEFAULT_LIMIT, cursor: null },
 ) {
   const isPublic = filters.visibility === 'public';
-  const bots = allEntries(now).filter((e) => {
+  const matching = allEntries(now).filter((e) => {
     if (filters.lane !== undefined && e.lane !== filters.lane) return false;
     if (filters.status !== undefined) {
       // Sleeping is a derived display state whose effective status remains stale.
@@ -398,6 +424,10 @@ export function listBots(
     }
     return true;
   });
+  const triage = filters.triage;
+  const bots = triage
+    ? matching.filter((e) => !(isPublic && triage === 'needs_operator') && matchesTriage(e, triage))
+    : matching;
   bots.sort((a, c) => comparePositions(position(a, isPublic), position(c, isPublic)));
 
   const limit = Number.isInteger(pagination.limit)
@@ -420,12 +450,27 @@ export function listBots(
     stale_or_offline: bots.filter((e) => e.effective_status === 'stale' || e.effective_status === 'offline').length,
     contains_non_live: bots.some((e) => e.provenance === 'seed' || e.provenance === 'synthetic'),
   };
+  // Triage controls keep the counts from before the selected triage filter.
+  const kpi = {
+    total: matching.length,
+    active_now: matching.filter((e) => e.active_now).length,
+    blocked: matching.filter((e) => e.effective_status === 'blocked').length,
+    stale_or_offline: matching.filter((e) => e.effective_status === 'stale' || e.effective_status === 'offline').length,
+    contains_non_live: matching.some((e) => e.provenance === 'seed' || e.provenance === 'synthetic'),
+  };
+  const provenance = {
+    live: bots.filter((e) => e.provenance === 'live').length,
+    seed: bots.filter((e) => e.provenance === 'seed').length,
+    synthetic: bots.filter((e) => e.provenance === 'synthetic').length,
+  };
   if (isPublic) {
     return {
       schema_version: 1,
       generated_at: now.toISOString(),
       projection: 'public' as const,
       summary,
+      kpi_summary: kpi,
+      provenance_counts: provenance,
       bots: page.map(toPublicBot),
       limit,
       next_cursor,
@@ -438,6 +483,11 @@ export function listBots(
       ...summary,
       needs_andre: bots.filter((e) => e.needs_andre).length,
     },
+    kpi_summary: {
+      ...kpi,
+      needs_andre: matching.filter((e) => e.needs_andre).length,
+    },
+    provenance_counts: provenance,
     bots: page,
     limit,
     next_cursor,

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createElement } from 'react';
+import { createElement, isValidElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -11,7 +11,8 @@ import SharedNavBar from '@/components/SharedNavBar';
 import { buildBotEntry, toPublicBot, type BotEntry } from '@/lib/bots/view';
 import { validateStoredBotProfile } from '@/lib/bots/schema';
 import type { TeamStatusRecord } from '@/lib/team/schema';
-import { BestiaryCard, FolioDrawer } from './BestiaryCards';
+import { BestiaryCard, BestiaryKpis, FolioDrawer } from './BestiaryCards';
+import { startVisiblePolling } from './bestiaryPolling';
 import { BestiarySprite, LaneSigil } from './BestiarySprite';
 import {
   EMPTY_FILTERS,
@@ -21,7 +22,10 @@ import {
   resolveSigil,
   safeClarificationUrl,
   safePrUrl,
+  selectTriage,
   spritePresentation,
+  formatTime,
+  type BestiaryFilters,
 } from './bestiaryLogic';
 
 const NOW = new Date('2026-06-01T12:00:00.000Z');
@@ -152,11 +156,21 @@ describe('Bestiary sprites and sigils', () => {
     expect(card(toPublicBot(missing))).toContain('>unknown<');
   });
 
-  it('uses local sigils for sigil references and unknown sprite directories', () => {
+  it('uses pixel sprites with local sigils and keeps a fallback for unknown sprite directories', () => {
     const sigil = makeBot({ sprite_ref: 'sigil:research' });
-    const html = renderToStaticMarkup(createElement(BestiarySprite, { bot: sigil, size: 128, animate: true }));
-    expect(html).not.toContain('agent-sprite-root');
+    const html = card(sigil);
+    expect(html).toContain('agent-sprite-root');
     expect(html).toContain('data-sigil="research"');
+
+    const artist = makeBot(
+      { name: 'Demo Artist', lane: 'creative', sprite_ref: 'sigil:creative' },
+      { state: 'idle', waiting_on_andre: { flag: false, ask: null } } as Partial<TeamStatusRecord>,
+    );
+    const idle = card(artist);
+    expect(idle).toContain('data-sprite-state="standby"');
+    expect(idle).toContain('--agent-sprite-width:64px');
+    expect(idle).toContain('--agent-sprite-height:64px');
+    expect(idle).not.toContain('bestiary-stage-sigil');
 
     const unknown = { ...makeBot(), sprite_ref: 'https://example.invalid/sprite.png', sprite_fallback: false };
     const fallback = renderToStaticMarkup(createElement(BestiarySprite, { bot: unknown, size: 64, animate: true }));
@@ -166,12 +180,14 @@ describe('Bestiary sprites and sigils', () => {
 });
 
 describe('Bestiary cards and folio', () => {
-  it('shows seed, role and display-only Needs Andre indicators', () => {
+  it('shows role and display-only NEEDS OPERATOR indicators without repeating seed banners', () => {
     const html = card(makeBot());
-    expect(html).toContain('SEED · NOT LIVE');
+    expect(html).not.toContain('SEED · NOT LIVE');
+    expect(html).not.toContain('bestiary-provenance-chip');
     expect(html).toContain('Demo Builder');
     expect(html).toContain('Builder');
-    expect(html).toContain('Needs Andre');
+    expect(html).toContain('NEEDS OPERATOR');
+    expect(html).not.toMatch(/Needs Andre|Waiting on Andre|Andre decides/i);
     expect(html).toContain('1 pending');
     expect(html.match(/<button/g)).toHaveLength(1);
   });
@@ -193,7 +209,11 @@ describe('Bestiary cards and folio', () => {
     expect(html).toContain('Active routines');
     expect(html).toContain('https://github.com/ManintheCrowds/OpenGrimoire/pull/7');
     expect(html).toContain('rel="noopener noreferrer"');
-    expect(html).toContain('ADVISORY · Andre decides');
+    expect(html).toContain('ADVISORY · Operator decides');
+    expect(html).toContain('Waiting on operator');
+    expect(html).not.toMatch(/Needs Andre|Waiting on Andre|Andre decides/i);
+    expect(html).toContain('Jun 1, 2026, 7:00 AM CT');
+    expect(html).not.toContain(' UTC');
     const buttons = Array.from(html.matchAll(/<button[^>]*>(.*?)<\/button>/g)).map((m) => m[1]);
     expect(buttons).toEqual(['Close folio']);
     expect(drawer(makeBot(), true)).toContain('data-static=""');
@@ -269,6 +289,185 @@ describe('Bestiary scoped theme', () => {
       '#6E5B34', '#B8975A', '#E0A050', '#D98A70', '#EDE6D6', '#D8CFBC',
     ]) {
       expect(clean).toContain(color);
+    }
+  });
+});
+
+describe('Bestiary triage and refresh polish', () => {
+  const summary = {
+    total: 9,
+    active_now: 3,
+    needs_andre: 2,
+    blocked: 1,
+    stale_or_offline: 2,
+    contains_non_live: true,
+  };
+
+  type ButtonProps = { type?: string; onClick?: () => void; children?: ReactNode; 'aria-pressed'?: boolean };
+  function buttons(node: ReactNode): ButtonProps[] {
+    if (Array.isArray(node)) return node.flatMap((child) => buttons(child as ReactNode));
+    if (!isValidElement<{ children?: ReactNode }>(node)) return [];
+    const own = node.type === 'button' ? [node.props as ButtonProps] : [];
+    return [...own, ...buttons(node.props.children)];
+  }
+  function text(node: ReactNode): string {
+    if (Array.isArray(node)) return node.map((child) => text(child as ReactNode)).join('');
+    if (isValidElement<{ children?: ReactNode }>(node)) return text(node.props.children);
+    return typeof node === 'string' || typeof node === 'number' ? String(node) : '';
+  }
+
+  it('turns each KPI click into a server filter and toggles it off', () => {
+    let filters: BestiaryFilters = { ...EMPTY_FILTERS, lane: 'builder' };
+    const expected = [
+      ['Familiars', ''],
+      ['Active now', 'active_now'],
+      ['Needs operator', 'needs_operator'],
+      ['Blocked', 'blocked'],
+      ['Stale/Offline', 'stale_or_offline'],
+    ];
+    const click = (label: string) => {
+      const tree = BestiaryKpis({
+        summary,
+        filters,
+        onSelect: (triage) => {
+          filters = selectTriage(filters, triage);
+        },
+      });
+      const button = buttons(tree).find((b) => text(b.children).startsWith(label));
+      expect(button).toBeDefined();
+      expect(button?.type).toBe('button');
+      button?.onClick?.();
+    };
+    for (const [label, triage] of expected.slice(1)) {
+      click(label);
+      expect(filters.triage).toBe(triage);
+      expect(filters.lane).toBe('builder');
+      expect(new URL(buildListUrl(filters), 'http://localhost').searchParams.get('triage')).toBe(triage);
+      const tree = BestiaryKpis({ summary, filters, onSelect: noop });
+      const pressed = buttons(tree).filter((b) => b['aria-pressed']);
+      expect(pressed).toHaveLength(1);
+      expect(text(pressed[0].children)).toContain(label);
+      click(label);
+      expect(filters.triage).toBe('');
+    }
+    click('Blocked');
+    click('Familiars');
+    expect(filters.triage).toBe('');
+
+    const publicHtml = renderToStaticMarkup(
+      createElement(BestiaryKpis, {
+        summary,
+        filters: { ...EMPTY_FILTERS, visibility: 'public' },
+        onSelect: noop,
+      }),
+    );
+    expect(publicHtml).not.toContain('Needs operator');
+  });
+
+  it('shows a clean loading state for a handoff to an unloaded folio', () => {
+    const props = {
+      bot: null,
+      pendingId: 'demo-other-page',
+      history: [],
+      generatedAt: NOW.toISOString(),
+      loading: true,
+      error: null,
+      reducedMotion: true,
+      onClose: noop,
+      onSelect: noop,
+    };
+    const html = renderToStaticMarkup(createElement(FolioDrawer, props));
+    expect(html).toContain('Loading folio…');
+    expect(html).toContain('demo-other-page');
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain('Close folio');
+    expect(html).not.toMatch(/OFFLINE|Visibility:|public/i);
+    expect(html).not.toContain('agent-sprite-root');
+
+    const failed = renderToStaticMarkup(
+      createElement(FolioDrawer, { ...props, loading: false, error: 'not_found', onRetry: noop }),
+    );
+    expect(failed).toContain('Folio unavailable');
+    expect(failed).toContain('Retry');
+    expect(failed).not.toContain('OFFLINE');
+  });
+
+  it('shows blockers and asks with their age and keeps internal text out of public cards', () => {
+    const waiting = makeBot({}, {}, 180);
+    const html = card(waiting);
+    expect(html).toContain('Review sample');
+    expect(html).toContain('Waiting 3h');
+    expect(html).toContain('data-attention="operator"');
+    expect(html.match(/STALE/g)).toHaveLength(1);
+    expect(html).toContain('seen 3h ago');
+
+    const blocked = makeBot({}, {
+      state: 'blocked',
+      blocker: 'Sample dependency unavailable',
+      waiting_on_andre: { flag: false, ask: null },
+    } as Partial<TeamStatusRecord>, 30);
+    expect(card(blocked)).toContain('Sample dependency unavailable');
+    expect(card(blocked)).toContain('Waiting 30m');
+    expect(card(blocked)).toContain('data-attention="blocked"');
+
+    const publicHtml = card(toPublicBot({ ...blocked, visibility: 'public' }));
+    expect(publicHtml).not.toContain('Sample dependency unavailable');
+    expect(card(toPublicBot(waiting))).not.toContain('Review sample');
+  });
+
+  it('marks individual non-live cards only when requested for a mixed list', () => {
+    const html = renderToStaticMarkup(
+      createElement(BestiaryCard, {
+        bot: makeBot(),
+        generatedAt: NOW.toISOString(),
+        animate: false,
+        showProvenance: true,
+        onOpen: noop,
+        onHover: noop,
+        onFocusChange: noop,
+      }),
+    );
+    expect(html).toContain('◇ SEED');
+    expect(html).not.toContain('bestiary-card-banner');
+  });
+
+  it('formats winter and summer timestamps in Central Time', () => {
+    expect(formatTime('2026-12-27T20:43:00Z')).toBe('Dec 27, 2026, 2:43 PM CT');
+    expect(formatTime('2026-06-01T12:00:00Z')).toBe('Jun 1, 2026, 7:00 AM CT');
+    expect(formatTime(null)).toBeNull();
+    expect(formatTime('invalid')).toBeNull();
+  });
+
+  it('polls every 60 seconds only while visible and removes its timer and listener', () => {
+    vi.useFakeTimers();
+    const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+    const win = {
+      setInterval: (fn: () => void, ms: number) => setInterval(fn, ms),
+      clearInterval: (id: ReturnType<typeof setInterval>) => clearInterval(id),
+    };
+    vi.stubGlobal('document', doc);
+    vi.stubGlobal('window', win);
+    try {
+      const poll = vi.fn();
+      const stop = startVisiblePolling(poll);
+      vi.advanceTimersByTime(59_999);
+      expect(poll).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(poll).toHaveBeenCalledTimes(1);
+      doc.visibilityState = 'hidden';
+      vi.advanceTimersByTime(120_000);
+      expect(poll).toHaveBeenCalledTimes(1);
+      doc.visibilityState = 'visible';
+      doc.dispatchEvent(new Event('visibilitychange'));
+      expect(poll).toHaveBeenCalledTimes(2);
+      stop();
+      vi.advanceTimersByTime(120_000);
+      doc.dispatchEvent(new Event('visibilitychange'));
+      expect(poll).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
     }
   });
 });

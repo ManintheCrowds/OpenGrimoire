@@ -475,6 +475,21 @@ export const openApiDocument = {
             }
           },
           {
+            "name": "triage",
+            "in": "query",
+            "required": false,
+            "description": "Filter by a summary category. needs_operator is unavailable with visibility=public.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active_now",
+                "needs_operator",
+                "blocked",
+                "stale_or_offline"
+              ]
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,

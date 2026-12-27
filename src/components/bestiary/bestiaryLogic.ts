@@ -64,9 +64,12 @@ export function spritePresentation(bot: BestiaryBot): {
   const state: AgentSpriteState = isAgentSpriteState(bot.sprite_state) ? bot.sprite_state : 'standby';
   const laneSigil = resolveSigil(bot.lane);
   const ref = bot.sprite_ref;
-  const kind = ref === '/sprites/opengrimoire-agent/' && !bot.sprite_fallback ? 'sprite' : 'sigil';
+  // Local sigil references choose the second layer; the first layer is always the pixel sprite.
+  const isSigil = typeof ref === 'string' && ref.startsWith('sigil:');
+  const kind =
+    (ref === '/sprites/opengrimoire-agent/' && !bot.sprite_fallback) || isSigil ? 'sprite' : 'sigil';
   let stageSigil: SigilId = 'fallback';
-  if (typeof ref === 'string' && ref.startsWith('sigil:')) {
+  if (isSigil) {
     stageSigil = resolveSigil(ref.slice(6));
   }
   const frozen =
@@ -83,7 +86,16 @@ export function spritePresentation(bot: BestiaryBot): {
     threshold: 'Waiting',
     fracture: 'Blocked',
   };
-  return { kind, state, label: unknown ? 'unknown' : labels[state], unknown, frozen, stageSigil, laneSigil };
+  const cornerSigil = isSigil && !bot.sprite_fallback ? stageSigil : laneSigil;
+  return {
+    kind,
+    state,
+    label: unknown ? 'unknown' : labels[state],
+    unknown,
+    frozen,
+    stageSigil,
+    laneSigil: cornerSigil,
+  };
 }
 
 export function statusPresentation(bot: BestiaryBot): { key: string; icon: string; text: string } {
@@ -105,11 +117,82 @@ export function statusPresentation(bot: BestiaryBot): { key: string; icon: strin
   }
 }
 
+const chicagoTime = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/Chicago',
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: true,
+});
+
 export function formatTime(value: string | null | undefined): string | null {
   if (!value) return null;
   const ms = Date.parse(value);
   if (!Number.isFinite(ms)) return null;
-  return new Date(ms).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+  return chicagoTime.format(new Date(ms)) + ' CT';
+}
+
+export function relativeAge(value: string | null | undefined, generatedAt: string): string | null {
+  if (!value) return null;
+  const start = Date.parse(value);
+  const now = Date.parse(generatedAt);
+  if (!Number.isFinite(start) || !Number.isFinite(now)) return null;
+  const minutes = Math.max(0, Math.floor((now - start) / 60_000));
+  if (minutes < 1) return 'less than a minute';
+  if (minutes < 60) return minutes + 'm';
+  if (minutes < 1440) return Math.floor(minutes / 60) + 'h';
+  return Math.floor(minutes / 1440) + 'd';
+}
+
+/** Freshness text that omits the status already shown by the adjacent status badge. */
+export function cardFreshnessText(bot: BestiaryBot, generatedAt: string): string {
+  const text = freshnessText(bot, generatedAt);
+  const status = statusPresentation(bot).text;
+  if (text === status) return '';
+  if (text.startsWith(status + ' · ')) return text.slice(status.length + 3);
+  return text;
+}
+
+export function attentionDetails(
+  bot: BestiaryBot,
+  generatedAt: string,
+): { kind: 'operator' | 'blocked'; messages: string[]; age: string } | null {
+  if (isPublicBot(bot)) {
+    return bot.effective_status === 'blocked'
+      ? { kind: 'blocked', messages: ['Blocker details are hidden in the public projection'], age: 'Wait time unavailable' }
+      : null;
+  }
+  const blocked = bot.effective_status === 'blocked';
+  if (!bot.needs_andre && !blocked) return null;
+  const messages: string[] = [];
+  const add = (value: string | null | undefined) => {
+    const text = value?.trim();
+    if (text && !messages.some((m) => m.toLowerCase() === text.toLowerCase())) messages.push(text);
+  };
+  const ask = bot.waiting_on_andre?.flag ? bot.waiting_on_andre.ask : null;
+  if (bot.needs_andre) {
+    add(ask);
+    add(bot.blocker);
+  } else {
+    add(bot.blocker);
+  }
+  const approvals = bot.needs_andre ? bot.pending_approvals ?? [] : [];
+  if (messages.length === 0) {
+    for (const approval of approvals) add(approval.summary);
+  }
+  if (messages.length === 0) {
+    add(bot.needs_andre ? 'Waiting for an operator decision' : 'No blocker details reported');
+  }
+  let since = bot.team_received_at;
+  if (!ask && !bot.blocker && approvals.length > 0) since = approvals[0].created_at;
+  const age = relativeAge(since, generatedAt);
+  return {
+    kind: bot.needs_andre ? 'operator' : 'blocked',
+    messages,
+    age: age === null ? 'Wait time unavailable' : age === 'less than a minute' ? 'Waiting less than a minute' : 'Waiting ' + age,
+  };
 }
 
 export function freshnessText(bot: BestiaryBot, generatedAt: string): string {
@@ -146,11 +229,14 @@ export function safeClarificationUrl(url: unknown): string | null {
   return /^\/admin\/clarification-queue#[A-Za-z0-9-]+$/.test(url) ? url : null;
 }
 
+export type BestiaryTriage = '' | 'active_now' | 'needs_operator' | 'blocked' | 'stale_or_offline';
+
 export type BestiaryFilters = {
   lane: string;
   status: string;
   has_pending_approvals: string;
   visibility: string;
+  triage?: BestiaryTriage;
 };
 
 export const EMPTY_FILTERS: BestiaryFilters = {
@@ -162,9 +248,15 @@ export const EMPTY_FILTERS: BestiaryFilters = {
 
 export const BESTIARY_PAGE_SIZE = 24;
 
+export function selectTriage(filters: BestiaryFilters, triage: BestiaryTriage): BestiaryFilters {
+  if (filters.visibility === 'public' && triage === 'needs_operator') return filters;
+  const active = (filters.triage ?? '') === triage && !filters.status;
+  return { ...filters, status: '', triage: active ? '' : triage };
+}
+
 export function buildListUrl(filters: BestiaryFilters, cursor: string | null = null): string {
   const params = new URLSearchParams();
-  (Object.keys(EMPTY_FILTERS) as (keyof BestiaryFilters)[]).forEach((key) => {
+  (['lane', 'status', 'has_pending_approvals', 'visibility', 'triage'] as (keyof BestiaryFilters)[]).forEach((key) => {
     if (filters[key]) params.set(key, filters[key]);
   });
   params.set('limit', String(BESTIARY_PAGE_SIZE));

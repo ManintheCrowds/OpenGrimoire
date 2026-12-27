@@ -174,9 +174,50 @@ for (const theme of ['dark', 'light'] as const) {
     const builder = card(page, IDS.builder);
     const scout = card(page, IDS.scout);
     const stale = card(page, IDS.research);
-    await expect(builder).toContainText('Needs Andre');
-    await expect(builder).toContainText('SEED');
+    await expect(builder).toContainText('NEEDS OPERATOR');
+    await expect(builder).toContainText('Review sample change');
+    await expect(builder).not.toContainText('SEED');
+    await expect(plate.locator('.bestiary-card .bestiary-card-banner')).toHaveCount(0);
     await expect(stale).toContainText('STALE');
+    expect(((await stale.innerText()).match(/STALE/g) ?? []).length).toBe(1);
+    await expect(card(page, IDS.security)).toContainText('Waiting for a sample dependency');
+
+    const artist = card(page, IDS.creative).locator('.agent-sprite');
+    await expect(artist).toHaveCSS('width', '64px');
+    await expect(artist).toHaveCSS('height', '64px');
+    await expect(card(page, IDS.creative).locator('.agent-sprite-root')).toHaveAttribute('data-sprite-state', 'standby');
+
+    await expect(plate).toHaveCSS('border-top-color', 'rgb(142, 117, 56)');
+    await expect(plate).toHaveCSS('border-top-width', '1px');
+    const bounds = await plate.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const nav = document.querySelector('nav[aria-label="Main navigation"]')?.getBoundingClientRect();
+      return { left: rect.left, width: rect.width, top: rect.top, navBottom: nav?.bottom ?? 0, viewport: document.documentElement.clientWidth };
+    });
+    expect(Math.abs(bounds.left)).toBeLessThanOrEqual(1);
+    expect(Math.abs(bounds.width - bounds.viewport)).toBeLessThanOrEqual(1);
+    expect(Math.abs(bounds.top - bounds.navBottom)).toBeLessThanOrEqual(2);
+
+    const freshnessOffsets = await plate.locator('.bestiary-card').evaluateAll((cards) =>
+      cards.map((element) => {
+        const fresh = element.querySelector('.bestiary-card-info > .bestiary-freshness')!;
+        return Math.round(fresh.getBoundingClientRect().top - element.getBoundingClientRect().top);
+      }),
+    );
+    expect(Math.max(...freshnessOffsets) - Math.min(...freshnessOffsets)).toBeLessThanOrEqual(2);
+
+    for (const element of await plate.locator('.bestiary-card').all()) {
+      const cardBox = (await element.boundingBox())!;
+      const stage = (await element.locator('.bestiary-stage').boundingBox())!;
+      const badge = (await element.locator('.bestiary-stage-lane').boundingBox())!;
+      expect(cardBox.x + cardBox.width - (badge.x + badge.width)).toBeLessThanOrEqual(20);
+      expect(badge.y - cardBox.y).toBeLessThanOrEqual(20);
+      const overlap =
+        badge.x < stage.x + stage.width && badge.x + badge.width > stage.x &&
+        badge.y < stage.y + stage.height && badge.y + badge.height > stage.y;
+      expect(overlap).toBe(false);
+    }
+    await expect(plate.getByTestId('bestiary-last-updated')).toContainText('Last updated');
     await expect(stale.locator('.bestiary-stage-lane [data-sigil]')).toHaveAttribute('data-sigil', 'fallback');
 
     const sprite = scout.locator('.agent-sprite');
@@ -232,13 +273,28 @@ for (const theme of ['dark', 'light'] as const) {
       'https://github.com/ManintheCrowds/OpenGrimoire/pull/1',
     );
     await expect(dialog).toContainText('Active routines');
-    await expect(dialog).toContainText('ADVISORY · Andre decides');
+    await expect(dialog).toContainText('ADVISORY · Operator decides');
+    await expect(dialog.locator('.bestiary-folio-meta')).toContainText('seen just now');
+    await expect(dialog.locator('.bestiary-folio-badges')).not.toContainText('seen just now');
+    await expect(dialog.locator('time').first()).toContainText(' CT');
     await expect(dialog.getByRole('button', { name: /approve|deny|reject|merge/i })).toHaveCount(0);
     await expect(dialog.locator('.agent-sprite')).toHaveCSS('width', '128px');
     await expect(dialog.locator('.agent-sprite')).toHaveCSS('height', '128px');
     await expectAnimated(dialog);
     await expectFrozen(scout);
     await expect(dialog.getByRole('button', { name: 'Close folio' })).toBeFocused();
+
+    await dialog.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    const drawerBox = (await dialog.boundingBox())!;
+    const closeBox = (await dialog.getByRole('button', { name: 'Close folio' }).boundingBox())!;
+    expect(await dialog.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    expect(closeBox.y).toBeGreaterThanOrEqual(drawerBox.y);
+    expect(closeBox.y + closeBox.height).toBeLessThanOrEqual(drawerBox.y + 100);
+    await dialog.evaluate((element) => {
+      element.scrollTop = 0;
+    });
 
     await axe(page);
     await screenshot(page, testInfo, 'bestiary-' + theme + '-drawer');
@@ -280,4 +336,212 @@ test('shared navigation wraps without horizontal overflow on narrow screens', as
     clientWidth: document.documentElement.clientWidth,
   }));
   expect(size.scrollWidth).toBeLessThanOrEqual(size.clientWidth + 1);
+});
+
+test('Bestiary triage, refresh, retry and cross-page handoff', async ({ page, context, request, baseURL }) => {
+  await seed(request);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const external: string[] = [];
+  const mutations: string[] = [];
+  const origin = new URL(baseURL ?? 'http://localhost:3001').origin;
+  let monitoring = false;
+  context.on('request', (req) => {
+    if (!monitoring) return;
+    const url = req.url();
+    if (url.startsWith('data:') || url.startsWith('blob:')) return;
+    const parsed = new URL(url);
+    if (parsed.origin !== origin && !['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)) external.push(url);
+    if (parsed.pathname.startsWith('/api/bots') && req.method() !== 'GET') mutations.push(req.method());
+  });
+  await page.clock.install();
+  await loginAsAdmin(page);
+  monitoring = true;
+  await page.goto('/admin/bestiary');
+
+  const builder = card(page, IDS.builder);
+  const scout = card(page, IDS.scout);
+  const sentinel = card(page, IDS.security);
+  const stale = card(page, IDS.research);
+  await expect(builder).toBeVisible();
+  const kpis = page.getByRole('group', { name: 'Filter by summary' });
+
+  const blocked = kpis.getByRole('button', { name: /^Blocked/ });
+  await blocked.click();
+  await expect(blocked).toHaveAttribute('aria-pressed', 'true');
+  await expect(sentinel).toBeVisible();
+  await expect(builder).toHaveCount(0);
+
+  await kpis.getByRole('button', { name: /^Needs operator/i }).click();
+  await expect(builder).toBeVisible();
+  await expect(sentinel).toHaveCount(0);
+
+  await kpis.getByRole('button', { name: /^Stale\/Offline/i }).click();
+  await expect(stale).toBeVisible();
+  await expect(builder).toHaveCount(0);
+
+  await kpis.getByRole('button', { name: /^Active now/i }).click();
+  await expect(scout).toBeVisible();
+  await expect(stale).toHaveCount(0);
+
+  await kpis.getByRole('button', { name: /^Familiars/ }).click();
+  await expect(stale).toBeVisible();
+  await expect(kpis.getByRole('button', { name: /^Familiars/ })).toHaveAttribute('aria-pressed', 'true');
+
+  const listRoute = (url: URL) => url.pathname === '/api/bots';
+  let release: () => void = () => {};
+  let gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(listRoute, async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await blocked.click();
+  await expect(page.locator('#bestiary-results')).toHaveAttribute('aria-busy', 'true');
+  await expect(builder).toBeVisible();
+  release();
+  await expect(builder).toHaveCount(0);
+  await expect(sentinel).toBeVisible();
+  await page.unroute(listRoute);
+
+  await page.route(listRoute, (route) =>
+    route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'internal_error' }) }),
+  );
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(page.locator('.bestiary-error')).toContainText('Could not load the Bestiary');
+  await expect(sentinel).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Bestiary pages' })).toBeVisible();
+  await axe(page);
+  await page.unroute(listRoute);
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(page.locator('.bestiary-error')).toHaveCount(0);
+  await expect(sentinel).toBeVisible();
+
+  await kpis.getByRole('button', { name: /^Familiars/ }).click();
+  await expect(builder).toBeVisible();
+  await expect(page.locator('#bestiary-results')).toHaveAttribute('aria-busy', 'false');
+
+  let polls = 0;
+  page.on('request', (req) => {
+    if (new URL(req.url()).pathname === '/api/bots') polls += 1;
+  });
+  const setVisibility = async (state: 'hidden' | 'visible') => {
+    await page.evaluate((value) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, state);
+  };
+  await setVisibility('hidden');
+  await page.clock.fastForward(60_000);
+  await page.waitForTimeout(200);
+  expect(polls).toBe(0);
+  await setVisibility('visible');
+  await expect.poll(() => polls).toBe(1);
+  await expect(page.locator('#bestiary-results')).toHaveAttribute('aria-busy', 'false');
+  await page.clock.fastForward(60_000);
+  await expect.poll(() => polls).toBe(2);
+  await expect(page.locator('#bestiary-results')).toHaveAttribute('aria-busy', 'false');
+
+  // Mixed live and seed data gets a small marker on each non-live card.
+  await page.route(listRoute, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.bots = body.bots.map((bot: { bot_id: string }) =>
+      bot.bot_id === IDS.scout ? { ...bot, provenance: 'live' } : bot,
+    );
+    body.provenance_counts = {
+      live: 1,
+      seed: body.bots.length - 1,
+      synthetic: 0,
+    };
+    await route.fulfill({ response, json: body });
+  });
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(builder.locator('.bestiary-provenance-chip')).toContainText('◇ SEED');
+  await expect(scout.locator('.bestiary-provenance-chip')).toHaveCount(0);
+  await page.unroute(listRoute);
+
+  await page.route((url) => url.pathname === '/api/bots/' + IDS.builder, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.bot.handoff_targets = ['demo-folio-unloaded'];
+    await route.fulfill({ response, json: body });
+  });
+  gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route((url) => url.pathname === '/api/bots/demo-folio-unloaded', async (route) => {
+    await gate;
+    const response = await route.fetch({ url: origin + '/api/bots/' + IDS.scout });
+    const body = await response.json();
+    body.bot.bot_id = 'demo-folio-unloaded';
+    body.bot.name = 'Demo Unloaded Familiar';
+    await route.fulfill({ response, json: body });
+  });
+  await builder.click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'demo-folio-unloaded' }).click();
+  await expect(dialog.getByRole('heading', { name: 'Loading folio…' })).toBeVisible();
+  await expect(dialog).not.toContainText('OFFLINE');
+  await expect(dialog).not.toContainText('Visibility:');
+  await axe(page);
+  release();
+  await expect(dialog.getByRole('heading', { name: 'Demo Unloaded Familiar' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Loading folio…' })).toHaveCount(0);
+
+  expect(external).toEqual([]);
+  expect(mutations).toEqual([]);
+});
+
+test('Bestiary fits a 375px mobile viewport in dark and light themes', async ({ page, context, request, baseURL }, testInfo) => {
+  await seed(request);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await setAppTheme(page, 'dark');
+  const external: string[] = [];
+  const origin = new URL(baseURL ?? 'http://localhost:3001').origin;
+  context.on('request', (req) => {
+    const url = req.url();
+    if (url.startsWith('data:') || url.startsWith('blob:')) return;
+    const parsed = new URL(url);
+    if (parsed.origin !== origin && !['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)) external.push(url);
+  });
+  await loginAsAdmin(page);
+  await page.goto('/admin/bestiary');
+  const plate = page.locator('section.bestiary[data-theme="grimoire-gold"]');
+  await expect(card(page, IDS.builder)).toBeVisible();
+
+  for (const theme of ['dark', 'light'] as const) {
+    await page.evaluate((value) => {
+      document.documentElement.classList.toggle('dark', value === 'dark');
+    }, theme);
+    const size = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    }));
+    expect(size.scrollWidth).toBeLessThanOrEqual(size.clientWidth + 1);
+    const box = (await plate.boundingBox())!;
+    expect(Math.abs(box.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(box.width - size.clientWidth)).toBeLessThanOrEqual(1);
+    for (const element of await plate.locator('.bestiary-card').all()) {
+      const overflow = await element.evaluate((node) => node.scrollWidth - node.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(1);
+    }
+    await axe(page);
+    if (theme === 'dark') await screenshot(page, testInfo, 'bestiary-mobile-375');
+
+    await card(page, IDS.builder).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Reviewing sample work');
+    await dialog.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await expect(dialog.getByRole('button', { name: 'Close folio' })).toBeInViewport();
+    expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+    await axe(page);
+    await dialog.getByRole('button', { name: 'Close folio' }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+  expect(external).toEqual([]);
 });

@@ -103,6 +103,12 @@ Filters are combined with AND. Unknown, repeated or invalid filters return 400 `
 The `status` filter uses `effective_status`; `status=sleeping` selects stale bots whose last team
 state was idle.
 
+The optional `triage` filter selects one summary category: `active_now`, `needs_operator`, `blocked`
+or `stale_or_offline`. `needs_operator` cannot be combined with `visibility=public`. Bots waiting on
+the operator are listed first, including stale and offline bots. Public ordering is unchanged.
+`kpi_summary` counts the bots before the triage filter is applied, and `provenance_counts` covers all
+matching bots across pages.
+
 The list is paginated. `limit` defaults to **50** and accepts 1 through **200**. Pass the returned
 `next_cursor` as `cursor`, with the same filters, to read the next page. `next_cursor` is `null` on
 the last page. Invalid pagination returns 400 `invalid_pagination`. The `summary` covers all bots

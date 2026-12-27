@@ -2,10 +2,13 @@
 
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { BotEntry } from '@/lib/bots/view';
-import { BestiarySprite, LaneSigil } from './BestiarySprite';
+import { BestiaryLaneBadge, BestiarySprite, LaneSigil } from './BestiarySprite';
 import {
+  attentionDetails,
+  cardFreshnessText,
   formatTime,
-  freshnessText,
+  type BestiaryFilters,
+  type BestiaryTriage,
   isPublicBot,
   laneLabel,
   missingText,
@@ -49,10 +52,10 @@ function StatusPill({ bot }: { bot: BestiaryBot }) {
   );
 }
 
-function NeedsAndre() {
+function NeedsOperator() {
   return (
     <span className="bestiary-needs">
-      <span aria-hidden="true">▲</span> Needs Andre
+      <span aria-hidden="true">▲</span> NEEDS OPERATOR
     </span>
   );
 }
@@ -61,6 +64,7 @@ export function BestiaryCard({
   bot,
   generatedAt,
   animate,
+  showProvenance = false,
   onOpen,
   onHover,
   onFocusChange,
@@ -68,17 +72,29 @@ export function BestiaryCard({
   bot: BestiaryBot;
   generatedAt: string;
   animate: boolean;
+  showProvenance?: boolean;
   onOpen: (bot: BestiaryBot, trigger: HTMLButtonElement) => void;
   onHover: (id: string | null) => void;
   onFocusChange: (id: string | null) => void;
 }) {
   const full = isPublicBot(bot) ? null : bot;
   const pending = full?.pending_approvals?.length ?? 0;
+  const attention = attentionDetails(bot, generatedAt);
+  const freshness = cardFreshnessText(bot, generatedAt);
+  const provenance =
+    showProvenance && (bot.provenance === 'seed' || bot.provenance === 'synthetic')
+      ? bot.provenance === 'seed' ? '◇ SEED' : '▲ SYNTHETIC'
+      : null;
+  const work =
+    full?.current_work && !attention?.messages.some((m) => m.toLowerCase() === full.current_work?.trim().toLowerCase())
+      ? full.current_work
+      : null;
   return (
     <button
       type="button"
       className="bestiary-card"
-      data-testid={`bestiary-card-${bot.bot_id}`}
+      data-testid={'bestiary-card-' + bot.bot_id}
+      data-attention={attention?.kind}
       aria-haspopup="dialog"
       onClick={(event) => onOpen(bot, event.currentTarget)}
       onMouseEnter={() => onHover(bot.bot_id)}
@@ -86,31 +102,94 @@ export function BestiaryCard({
       onFocus={() => onFocusChange(bot.bot_id)}
       onBlur={() => onFocusChange(null)}
     >
-      <ProvenanceBanner bot={bot} />
+      <BestiaryLaneBadge bot={bot} />
+      {provenance ? (
+        <span className="bestiary-provenance-chip" title="Not live data">
+          {provenance}
+          <span className="bestiary-sr"> · not live</span>
+        </span>
+      ) : null}
       <span className="bestiary-card-main">
         <BestiarySprite bot={bot} size={64} animate={animate} />
         <span className="bestiary-card-info">
           <span className="bestiary-card-name">{bot.name}</span>
-          <span className="bestiary-lane">
-            <LaneSigil sigil={resolveSigil(bot.lane)} size={18} />
-            <span>{laneLabel(bot.lane)}</span>
-          </span>
+          <span className="bestiary-lane">{laneLabel(bot.lane)}</span>
           <span className="bestiary-badges">
             <StatusPill bot={bot} />
-            <span className="bestiary-freshness" data-freshness={bot.freshness}>
-              {freshnessText(bot, generatedAt)}
-            </span>
+          </span>
+          <span className="bestiary-freshness" data-freshness={bot.freshness}>
+            {freshness}
           </span>
         </span>
       </span>
-      {full?.current_work ? <span className="bestiary-work">{full.current_work}</span> : null}
+      {attention ? (
+        <span className="bestiary-attention">
+          {attention.messages.map((message, index) => (
+            <span className="bestiary-attention-text" key={index}>
+              {message}
+            </span>
+          ))}
+          <span className="bestiary-attention-age">{attention.age}</span>
+        </span>
+      ) : null}
+      {work ? <span className="bestiary-work">{work}</span> : null}
       {full && (full.needs_andre || pending > 0) ? (
         <span className="bestiary-badges">
-          {full.needs_andre ? <NeedsAndre /> : null}
+          {full.needs_andre ? <NeedsOperator /> : null}
           {pending > 0 ? <span className="bestiary-pending">⚑ {pending} pending</span> : null}
         </span>
       ) : null}
     </button>
+  );
+}
+
+export type BestiarySummary = {
+  total: number;
+  active_now: number;
+  needs_andre?: number;
+  blocked: number;
+  stale_or_offline: number;
+  contains_non_live: boolean;
+};
+
+export function BestiaryKpis({
+  summary,
+  filters,
+  onSelect,
+}: {
+  summary: BestiarySummary;
+  filters: BestiaryFilters;
+  onSelect: (triage: BestiaryTriage) => void;
+}) {
+  const items: { key: BestiaryTriage; label: string; count: number }[] = [
+    { key: '', label: 'Familiars', count: summary.total },
+    { key: 'active_now', label: 'Active now', count: summary.active_now },
+  ];
+  if (summary.needs_andre !== undefined && filters.visibility !== 'public') {
+    items.push({ key: 'needs_operator', label: 'Needs operator', count: summary.needs_andre });
+  }
+  items.push(
+    { key: 'blocked', label: 'Blocked', count: summary.blocked },
+    { key: 'stale_or_offline', label: 'Stale/Offline', count: summary.stale_or_offline },
+  );
+  return (
+    <div className="bestiary-kpis" role="group" aria-label="Filter by summary">
+      {items.map((item) => {
+        const active = (filters.triage ?? '') === item.key && !(item.key === '' && filters.status);
+        return (
+          <button
+            key={item.label}
+            type="button"
+            className="bestiary-kpi"
+            aria-pressed={active}
+            aria-controls="bestiary-results"
+            onClick={() => onSelect(item.key)}
+          >
+            <span>{item.label}</span> <span className="bestiary-kpi-count">{item.count}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -182,12 +261,16 @@ function FullDetails({
             <dd>{bot.team_state ?? missingText(bot, 'team_state')}</dd>
             <dt>Task</dt>
             <dd>{bot.task ?? missingText(bot, 'task')}</dd>
-            <dt>Blocker</dt>
-            <dd>
-              {bot.blocker ??
-                (bot.team_state !== null && !bot.source_missing_fields?.blocker ? 'None' : missingText(bot, 'blocker'))}
-            </dd>
-            <dt>Waiting on Andre</dt>
+            {bot.blocker || bot.team_state === 'blocked' || bot.team_state === null ? (
+              <>
+                <dt>Blocker</dt>
+                <dd>
+                  {bot.blocker ??
+                    (bot.team_state !== null && !bot.source_missing_fields?.blocker ? 'None' : missingText(bot, 'blocker'))}
+                </dd>
+              </>
+            ) : null}
+            <dt>Waiting on operator</dt>
             <dd>
               {bot.waiting_on_andre
                 ? bot.waiting_on_andre.flag
@@ -197,15 +280,19 @@ function FullDetails({
             </dd>
             <dt>Status received</dt>
             <dd>{bot.team_received_at ? <Time value={bot.team_received_at} /> : missingText(bot, 'team_received_at')}</dd>
-            <dt>Current work</dt>
-            <dd>{bot.current_work ?? missingText(bot, 'current_work')}</dd>
+            {bot.current_work && bot.task && bot.current_work.trim().toLowerCase() === bot.task.trim().toLowerCase() ? null : (
+              <>
+                <dt>Current work</dt>
+                <dd>{bot.current_work ?? missingText(bot, 'current_work')}</dd>
+              </>
+            )}
           </dl>
         </div>
       </section>
 
       <section className="bestiary-section bestiary-advisory">
         <h3>Pending approvals</h3>
-        <p className="bestiary-muted bestiary-mono">ADVISORY · Andre decides</p>
+        <p className="bestiary-muted bestiary-mono">ADVISORY · Operator decides</p>
         {bot.pending_approvals && bot.pending_approvals.length > 0 ? (
           <ul className="bestiary-list">
             {bot.pending_approvals.map((approval) => (
@@ -324,7 +411,7 @@ function FullDetails({
                 <span>
                   {item.type === 'profile'
                     ? `Profile · ${item.lane ? laneLabel(item.lane) : 'invalid record'}`
-                    : `Status · ${item.state ?? 'unknown'}${item.needs_andre ? ' · Needs Andre' : ''}`}
+                    : `Status · ${item.state ?? 'unknown'}${item.needs_andre ? ' · NEEDS OPERATOR' : ''}`}
                 </span>
                 <span className="bestiary-meta">
                   <Time value={item.received_at} />
@@ -344,6 +431,7 @@ function FullDetails({
 
 export function FolioDrawer({
   bot,
+  pendingId,
   history,
   generatedAt,
   loading,
@@ -351,8 +439,10 @@ export function FolioDrawer({
   reducedMotion,
   onClose,
   onSelect,
+  onRetry,
 }: {
-  bot: BestiaryBot;
+  bot: BestiaryBot | null;
+  pendingId?: string;
   history: BestiaryHistory[];
   generatedAt: string;
   loading: boolean;
@@ -360,6 +450,7 @@ export function FolioDrawer({
   reducedMotion: boolean;
   onClose: () => void;
   onSelect: (id: string) => void;
+  onRetry?: () => void;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -421,35 +512,59 @@ export function FolioDrawer({
             Close folio
           </button>
         </div>
-        <ProvenanceBanner bot={bot} />
-        <div className="bestiary-folio-header">
-          <BestiarySprite bot={bot} size={128} animate={!reducedMotion} />
-          <div className="bestiary-folio-title">
-            <h2 id="bestiary-folio-title">{bot.name}</h2>
-            <p className="bestiary-lane">
-              <LaneSigil sigil={resolveSigil(bot.lane)} size={20} />
-              <span>{laneLabel(bot.lane)}</span>
-            </p>
-            <p className="bestiary-mono bestiary-muted">{bot.bot_id}</p>
-            <div className="bestiary-badges">
-              <StatusPill bot={bot} />
-              <span className="bestiary-freshness" data-freshness={bot.freshness}>
-                {freshnessText(bot, generatedAt)}
-              </span>
-              {!isPublicBot(bot) && bot.needs_andre ? <NeedsAndre /> : null}
+        {bot ? (
+          <>
+            <ProvenanceBanner bot={bot} />
+            <div className="bestiary-folio-header">
+              <BestiarySprite bot={bot} size={128} animate={!reducedMotion} />
+              <div className="bestiary-folio-title">
+                <h2 id="bestiary-folio-title">{bot.name}</h2>
+                <p className="bestiary-lane">
+                  <LaneSigil sigil={resolveSigil(bot.lane)} size={20} />
+                  <span>{laneLabel(bot.lane)}</span>
+                </p>
+                <p className="bestiary-mono bestiary-muted">{bot.bot_id}</p>
+                <div className="bestiary-badges bestiary-folio-badges">
+                  <StatusPill bot={bot} />
+                  {!isPublicBot(bot) && bot.needs_andre ? <NeedsOperator /> : null}
+                </div>
+                <p className="bestiary-muted bestiary-folio-meta">
+                  <span>Visibility: {bot.visibility}</span>
+                  {cardFreshnessText(bot, generatedAt) ? (
+                    <span className="bestiary-freshness" data-freshness={bot.freshness}>
+                      {cardFreshnessText(bot, generatedAt)}
+                    </span>
+                  ) : null}
+                </p>
+              </div>
+              <BestiaryLaneBadge bot={bot} size={128} />
             </div>
-            <p className="bestiary-muted">Visibility: {bot.visibility}</p>
+          </>
+        ) : (
+          <div className="bestiary-folio-placeholder" aria-busy={loading}>
+            <h2 id="bestiary-folio-title">{error ? 'Folio unavailable' : 'Loading folio…'}</h2>
+            {pendingId ? <p className="bestiary-mono bestiary-muted">{pendingId}</p> : null}
           </div>
-        </div>
+        )}
         <div aria-live="polite">
-          {loading ? <p className="bestiary-muted">Loading folio…</p> : null}
-          {error ? (
-            <p className="bestiary-error" role="alert">
-              Could not load folio: {error}
+          {loading && bot ? <p className="bestiary-muted">Loading folio…</p> : null}
+          {loading && !bot ? (
+            <p className="bestiary-muted" role="status">
+              Fetching the linked familiar…
             </p>
           ) : null}
+          {error ? (
+            <div className="bestiary-error" role="alert">
+              <span>Could not load folio: {error}</span>
+              {onRetry ? (
+                <button type="button" className="bestiary-button" onClick={onRetry}>
+                  Retry
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
-        {isPublicBot(bot) ? (
+        {!bot ? null : isPublicBot(bot) ? (
           <p className="bestiary-muted bestiary-section">
             Public projection. Team status details, approvals, and other internal profile fields are hidden.
           </p>

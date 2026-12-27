@@ -399,3 +399,75 @@ describe('Bestiary reserved identifier', () => {
     expect((await post({ ...base, bot_id: 'heartbeat-demo' })).status).toBe(201);
   });
 });
+
+describe('Bestiary operator priority and triage filters', () => {
+  async function arrange() {
+    await team('demo-z-offline', 'waiting', true);
+    await team('demo-a-offline', 'working', false);
+    advance(DAY + 60 * MIN);
+    await team('demo-z-stale', 'waiting', true);
+    await team('demo-a-stale', 'working', false);
+    advance(DAY + 4 * 60 * MIN);
+    await team('demo-blocked', 'blocked', false);
+    await team('demo-active', 'working', false);
+    await team('demo-idle', 'idle', false);
+  }
+
+  it('puts stale and offline bots waiting on the operator first, including on the first page', async () => {
+    await arrange();
+    const body = await (await list()).json();
+    const order = body.bots.map((bot: { bot_id: string }) => bot.bot_id);
+    expect(order).toEqual([
+      'demo-z-offline',
+      'demo-z-stale',
+      'demo-blocked',
+      'demo-active',
+      'demo-idle',
+      'demo-a-offline',
+      'demo-a-stale',
+    ]);
+    expect(body.bots[0].effective_status).toBe('offline');
+    expect(body.bots[1].effective_status).toBe('stale');
+    expect(body.bots[0].needs_andre).toBe(true);
+
+    const first = await (await list('?limit=2')).json();
+    expect(first.bots.map((bot: { bot_id: string }) => bot.bot_id)).toEqual(['demo-z-offline', 'demo-z-stale']);
+    const second = await (await list('?limit=2&cursor=' + encodeURIComponent(first.next_cursor))).json();
+    expect(second.bots.map((bot: { bot_id: string }) => bot.bot_id)).toEqual(['demo-blocked', 'demo-active']);
+  });
+
+  it('filters each triage category to match its summary count', async () => {
+    await arrange();
+    const all = await (await list()).json();
+    const cases = [
+      ['active_now', 'active_now'],
+      ['needs_operator', 'needs_andre'],
+      ['blocked', 'blocked'],
+      ['stale_or_offline', 'stale_or_offline'],
+    ] as const;
+    for (const [triage, count] of cases) {
+      const res = await list('?triage=' + triage);
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.bots).toHaveLength(all.summary[count]);
+      expect(body.summary.total).toBe(all.summary[count]);
+      expect(body.kpi_summary).toEqual(all.kpi_summary);
+    }
+    expect(await ids('?triage=needs_operator')).toEqual(['demo-z-offline', 'demo-z-stale']);
+    expect((await list('?triage=unknown')).status).toBe(400);
+    expect((await list('?triage=blocked&triage=active_now')).status).toBe(400);
+  });
+
+  it('keeps operator waiting state out of public triage filters and ordering', async () => {
+    await team('demo-z-waiting', 'waiting', true);
+    await team('demo-a-active', 'working', false);
+    expect((await post({ ...base, bot_id: 'demo-z-waiting', name: 'Z Waiting', visibility: 'public' })).status).toBe(201);
+    expect((await post({ ...base, bot_id: 'demo-a-active', name: 'A Active', visibility: 'public' })).status).toBe(201);
+
+    expect((await list('?visibility=public&triage=needs_operator')).status).toBe(400);
+    const body = await (await list('?visibility=public')).json();
+    expect(body.bots.map((bot: { bot_id: string }) => bot.bot_id)).toEqual(['demo-a-active', 'demo-z-waiting']);
+    expect(body.kpi_summary).not.toHaveProperty('needs_andre');
+    expect(await ids('?visibility=public&triage=active_now')).toEqual(['demo-a-active']);
+  });
+});

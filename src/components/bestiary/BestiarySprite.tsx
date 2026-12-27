@@ -73,6 +73,14 @@ export function LaneSigil({ sigil, size = 20 }: { sigil: SigilId; size?: number 
   );
 }
 
+export function BestiaryLaneBadge({ bot, size = 64 }: { bot: BestiaryBot; size?: 64 | 128 }) {
+  return (
+    <span className="bestiary-stage-lane">
+      <LaneSigil sigil={spritePresentation(bot).laneSigil} size={size === 128 ? 28 : 20} />
+    </span>
+  );
+}
+
 export function BestiarySprite({
   bot,
   size,
@@ -102,9 +110,6 @@ export function BestiarySprite({
             <LaneSigil sigil={view.stageSigil} size={size === 128 ? 88 : 44} />
           </span>
         )}
-        <span className="bestiary-stage-lane">
-          <LaneSigil sigil={view.laneSigil} size={size === 128 ? 28 : 20} />
-        </span>
       </span>
       {view.unknown && view.kind === 'sigil' ? <span className="bestiary-unknown">unknown</span> : null}
     </span>

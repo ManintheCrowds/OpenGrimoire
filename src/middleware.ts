@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import {
+  DASHBOARD_READ_KEY_FORBIDDEN_BODY,
+  hasDashboardReadKeyHeader,
+  isDashboardReadKeyAllowed,
+} from './lib/auth/dashboard-read-key-policy';
 import { isBlockedBrainMapStaticPath } from './lib/brain-map/static-path-guard';
 import { pathnameTargetsAnyExact, pathnameTargetsExact, pathnameTargetsPrefix } from './lib/http/match-request-path';
 import { normalizeRequestPathname } from './lib/http/normalize-request-pathname';
@@ -9,6 +14,11 @@ import { createRateLimiter } from './lib/rate-limit-in-memory';
 /**
  * NOTE: With `src/app`, Next.js loads middleware from `src/middleware.ts` only.
  * A root-level `middleware.ts` is ignored and never enters the middleware manifest.
+ *
+ * CVE-2025-29927 skipped this function when a client sent `x-middleware-subrequest`.
+ * Next.js 14.2.25+ does not honor that header. `src/instrumentation.ts` also strips it
+ * on the Node server. Static brain-map JSON, production `/test*` gates, and the rate
+ * limits below are enforced only here. Admin and brain-map API handlers check auth themselves.
  */
 
 /** POST /api/survey — single Node instance; not for multi-replica. */
@@ -64,11 +74,30 @@ function genericNotFound(): NextResponse {
 }
 
 export function middleware(request: NextRequest) {
+  const response = handleMiddleware(request);
+  const pathname = request.nextUrl.pathname;
+  if (pathname === '/api/bots' || pathname.startsWith('/api/bots/')) {
+    response.headers.set('Cache-Control', 'private, no-store');
+  }
+  return response;
+}
+
+function handleMiddleware(request: NextRequest) {
   const normalized = normalizeRequestPathname(request.nextUrl.pathname);
   if (!normalized.ok) {
     return genericNotFound();
   }
   const { pathname } = normalized;
+
+  // Dashboard read key: allowlisted GET read routes only. Anywhere else (other methods, writes,
+  // alignment, admin, pages) a request carrying the header is refused before any handler runs,
+  // whatever its value, so the read key can never be mixed with or upgraded to another credential.
+  if (hasDashboardReadKeyHeader(request) && !isDashboardReadKeyAllowed(request.method, pathname)) {
+    return NextResponse.json(DASHBOARD_READ_KEY_FORBIDDEN_BODY, {
+      status: 403,
+      headers: { 'Cache-Control': 'private, no-store' },
+    });
+  }
 
   if (isTestDevRoute(pathname) && !testRoutesAllowedInThisDeployment()) {
     return new NextResponse(

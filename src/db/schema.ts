@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 export const attendees = sqliteTable(
@@ -246,3 +247,42 @@ export const operatorProbeRuns = sqliteTable(
     index('idx_operator_probe_runs_target_host').on(t.targetHost),
   ]
 );
+
+/** Append-only Bestiary profile records. bot_id is the existing team agent_id. */
+export const botProfileRecords = sqliteTable(
+  'bot_profile_records',
+  {
+    seq: integer('seq').primaryKey({ autoIncrement: true }),
+    id: text('id').notNull().unique(),
+    schemaVersion: integer('schema_version').notNull(),
+    botId: text('bot_id').notNull(),
+    name: text('name').notNull(),
+    lane: text('lane').notNull(),
+    currentWork: text('current_work'),
+    activeRoutinesCount: integer('active_routines_count'),
+    openPrsJson: text('open_prs_json').notNull().default('[]'),
+    pendingApprovalsJson: text('pending_approvals_json').notNull().default('[]'),
+    recentTrophiesJson: text('recent_trophies_json').notNull().default('[]'),
+    skillsJson: text('skills_json').notNull().default('[]'),
+    handoffTargetsJson: text('handoff_targets_json').notNull().default('[]'),
+    usageHintJson: text('usage_hint_json'),
+    spriteRef: text('sprite_ref'),
+    provenance: text('provenance').notNull(),
+    visibility: text('visibility').notNull().default('private'),
+    lastSeenAt: text('last_seen_at'),
+    heartbeatId: text('heartbeat_id'),
+    payloadHash: text('payload_hash').notNull(),
+    receivedAt: text('received_at').notNull(),
+  },
+  (t) => [
+    index('idx_bot_profile_records_bot_seq').on(t.botId, sql`${t.seq} DESC`),
+    index('idx_bot_profile_records_received').on(t.receivedAt),
+    index('idx_bot_profile_records_received_seq').on(t.receivedAt, t.seq),
+    index('idx_bot_profile_records_bot_received').on(t.botId, t.receivedAt, t.seq),
+  ]
+);
+
+/** Minimal sticky privacy marker; retained independently of the 90-day profile history. */
+export const botPersonalClassifications = sqliteTable('bot_personal_classifications', {
+  botId: text('bot_id').primaryKey().notNull(),
+});

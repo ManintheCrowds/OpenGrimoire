@@ -5,12 +5,24 @@ import bcrypt from 'bcryptjs';
 export const OPENGRIMOIRE_SESSION_COOKIE = 'opengrimoire_session';
 export const OPENGRIMOIRE_ADMIN_ID = 'opengrimoire-admin';
 
+/**
+ * The session secret has no fallback in any environment. A built-in default would be public
+ * (this repo is), so anyone could forge an operator cookie, and an operator session satisfies
+ * the brain-map and alignment gates. Without a configured secret, signing throws and
+ * verification rejects every token.
+ */
+export const SESSION_SECRET_MISSING_MESSAGE = 'OPENGRIMOIRE_SESSION_SECRET is not configured';
+
+export function isSessionSecretConfigured(): boolean {
+  return (process.env.OPENGRIMOIRE_SESSION_SECRET ?? '').trim().length > 0;
+}
+
 function getSecret(): Uint8Array {
-  const s = process.env.OPENGRIMOIRE_SESSION_SECRET;
-  if (!s && process.env.NODE_ENV === 'production') {
-    throw new Error('OPENGRIMOIRE_SESSION_SECRET is required in production');
+  const s = (process.env.OPENGRIMOIRE_SESSION_SECRET ?? '').trim();
+  if (!s) {
+    throw new Error(SESSION_SECRET_MISSING_MESSAGE);
   }
-  return new TextEncoder().encode(s ?? 'dev-opengrimoire-session-secret-change-me');
+  return new TextEncoder().encode(s);
 }
 
 export async function signAdminSession(): Promise<string> {

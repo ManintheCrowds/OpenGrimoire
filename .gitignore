@@ -1,10 +1,26 @@
 # Dependencies
 node_modules
 
-# Environment and secrets
+# Environment and secrets. Keys (BRAIN_MAP_SECRET, ALIGNMENT_CONTEXT_API_SECRET, OPENGRIMOIRE_SESSION_SECRET, ...)
+# come from the process environment or a vault at runtime. Never commit them; only .env.example is tracked.
 .env
-.env.local
+.env.*
+!.env.example
 .env*.local
+*.env.local
+.envrc
+# Local key / credential files
+*.key
+*.pem
+*.p12
+*.pfx
+.graph-key
+.graph-key.*
+graph-key*
+.opengrimoire-keys*
+secrets/
+.secrets/
+.vault/
 
 # Build and cache
 .next

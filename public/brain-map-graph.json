@@ -1,12 +1,422 @@
 {
-  "nodes": [],
-  "edges": [],
-  "generated": "2026-03-22T06:50:44Z",
-  "sessionCount": 0,
+  "nodes": [
+    {
+      "id": "alignment-context.md",
+      "group": "memory",
+      "accessCount": 4,
+      "path": "alignment-context.md",
+      "layer": "vault",
+      "provenance": "vault",
+      "trust_score": 0.86,
+      "compass_axis": "alignment",
+      "grimoire_tags": [
+        "alignment",
+        "intent"
+      ],
+      "insight_level": "curated"
+    },
+    {
+      "id": "architecture.md",
+      "group": "core",
+      "accessCount": 7,
+      "path": "architecture.md",
+      "layer": "vault",
+      "provenance": "vault",
+      "trust_score": 0.9,
+      "compass_axis": "architecture",
+      "grimoire_tags": [
+        "architecture",
+        "local-first"
+      ],
+      "insight_level": "validated"
+    },
+    {
+      "id": "brain-map.md",
+      "group": "publishing",
+      "accessCount": 5,
+      "path": "brain-map.md",
+      "layer": "vault",
+      "provenance": "vault",
+      "trust_score": 0.88,
+      "compass_axis": "context",
+      "grimoire_tags": [
+        "brain-map",
+        "graph"
+      ],
+      "insight_level": "curated"
+    },
+    {
+      "id": "clarification-queue.md",
+      "group": "memory",
+      "accessCount": 4,
+      "path": "clarification-queue.md",
+      "layer": "vault",
+      "provenance": "vault",
+      "trust_score": 0.84,
+      "compass_axis": "clarification",
+      "grimoire_tags": [
+        "clarification",
+        "hitl"
+      ],
+      "insight_level": "curated"
+    },
+    {
+      "id": "observability.md",
+      "group": "tools",
+      "accessCount": 5,
+      "path": "observability.md",
+      "layer": "vault",
+      "provenance": "vault",
+      "trust_score": 0.83,
+      "compass_axis": "observability",
+      "grimoire_tags": [
+        "observability",
+        "probes"
+      ],
+      "insight_level": "curated"
+    },
+    {
+      "id": "README.md",
+      "group": "core",
+      "accessCount": 2,
+      "path": "README.md",
+      "layer": "vault",
+      "provenance": "vault",
+      "trust_score": 0.92,
+      "compass_axis": "orientation",
+      "grimoire_tags": [
+        "opengrimoire",
+        "sample",
+        "brain-map"
+      ],
+      "insight_level": "curated"
+    },
+    {
+      "id": "security-gates.md",
+      "group": "core",
+      "accessCount": 4,
+      "path": "security-gates.md",
+      "layer": "vault",
+      "provenance": "vault",
+      "trust_score": 0.95,
+      "compass_axis": "security",
+      "grimoire_tags": [
+        "security",
+        "auth"
+      ],
+      "insight_level": "validated"
+    },
+    {
+      "id": "skills-harness.md",
+      "group": "skills",
+      "accessCount": 1,
+      "path": "skills-harness.md",
+      "layer": "vault",
+      "provenance": "vault",
+      "trust_score": 0.82,
+      "compass_axis": "agents",
+      "grimoire_tags": [
+        "skills",
+        "agents"
+      ],
+      "insight_level": "curated"
+    },
+    {
+      "id": "sqlite-persistence.md",
+      "group": "memory",
+      "accessCount": 3,
+      "path": "sqlite-persistence.md",
+      "layer": "vault",
+      "provenance": "vault",
+      "trust_score": 0.87,
+      "compass_axis": "persistence",
+      "grimoire_tags": [
+        "sqlite",
+        "persistence"
+      ],
+      "insight_level": "curated"
+    },
+    {
+      "id": "survey-sync-session.md",
+      "group": "publishing",
+      "accessCount": 4,
+      "path": "survey-sync-session.md",
+      "layer": "vault",
+      "provenance": "vault",
+      "trust_score": 0.8,
+      "compass_axis": "survey",
+      "grimoire_tags": [
+        "survey",
+        "sync-session"
+      ],
+      "insight_level": "raw"
+    },
+    {
+      "id": "tools.md",
+      "group": "tools",
+      "accessCount": 4,
+      "path": "tools.md",
+      "layer": "vault",
+      "provenance": "vault",
+      "trust_score": 0.81,
+      "compass_axis": "tooling",
+      "grimoire_tags": [
+        "tools",
+        "cli"
+      ],
+      "insight_level": "curated"
+    }
+  ],
+  "edges": [
+    {
+      "source": "alignment-context.md",
+      "target": "architecture.md",
+      "weight": 1,
+      "sessionType": "memory",
+      "sessions": [
+        "sample-vault:alignment-context"
+      ],
+      "layer": "vault",
+      "provenance": "vault"
+    },
+    {
+      "source": "alignment-context.md",
+      "target": "clarification-queue.md",
+      "weight": 2,
+      "sessionType": "memory",
+      "sessions": [
+        "sample-vault:alignment-context",
+        "sample-vault:clarification-queue"
+      ],
+      "layer": "vault",
+      "provenance": "vault"
+    },
+    {
+      "source": "alignment-context.md",
+      "target": "survey-sync-session.md",
+      "weight": 2,
+      "sessionType": "memory",
+      "sessions": [
+        "sample-vault:alignment-context",
+        "sample-vault:survey-sync-session"
+      ],
+      "layer": "vault",
+      "provenance": "vault"
+    },
+    {
+      "source": "architecture.md",
+      "target": "brain-map.md",
+      "weight": 2,
+      "sessionType": "general",
+      "sessions": [
+        "sample-vault:architecture",
+        "sample-vault:brain-map"
+      ],
+      "layer": "vault",
+      "provenance": "vault"
+    },
+    {
+      "source": "architecture.md",
+      "target": "observability.md",
+      "weight": 1,
+      "sessionType": "general",
+      "sessions": [
+        "sample-vault:architecture"
+      ],
+      "layer": "vault",
+      "provenance": "vault"
+    },
+    {
+      "source": "architecture.md",
+      "target": "security-gates.md",
+      "weight": 2,
+      "sessionType": "general",
+      "sessions": [
+        "sample-vault:architecture",
+        "sample-vault:security-gates"
+      ],
+      "layer": "vault",
+      "provenance": "vault"
+    },
+    {
+      "source": "architecture.md",
+      "target": "skills-harness.md",
+      "weight": 1,
+      "sessionType": "general",
+      "sessions": [
+        "sample-vault:skills-harness"
+      ],
+      "layer": "vault",
+      "provenance": "vault"
+    },
+    {
+      "source": "architecture.md",
+      "target": "sqlite-persistence.md",
+      "weight": 2,
+      "sessionType": "general",
+      "sessions": [
+        "sample-vault:architecture",
+        "sample-vault:sqlite-persistence"
+      ],
+      "layer": "vault",
+      "provenance": "vault"
+    },
+    {
+      "source": "brain-map.md",
+      "target": "security-gates.md",
+      "weight": 2,
+      "sessionType": "infrastructure",
+      "sessions": [
+        "sample-vault:brain-map",
+        "sample-vault:security-gates"
+      ],
+      "layer": "vault",
+      "provenance": "vault"
+    },
+    {
+      "source": "brain-map.md",
+      "target": "tools.md",
+      "weight": 2,
+      "sessionType": "infrastructure",
+      "sessions": [
+        "sample-vault:brain-map",
+        "sample-vault:tools"
+      ],
+      "layer": "vault",
+      "provenance": "vault"
+    },
+    {
+      "source": "clarification-queue.md",
+      "target": "observability.md",
+      "weight": 2,
+      "sessionType": "memory",
+      "sessions": [
+        "sample-vault:clarification-queue",
+        "sample-vault:observability"
+      ],
+      "layer": "vault",
+      "provenance": "vault"
+    },
+    {
+      "source": "observability.md",
+      "target": "security-gates.md",
+      "weight": 2,
+      "sessionType": "general",
+      "sessions": [
+        "sample-vault:observability",
+        "sample-vault:security-gates"
+      ],
+      "layer": "vault",
+      "provenance": "vault"
+    },
+    {
+      "source": "observability.md",
+      "target": "tools.md",
+      "weight": 2,
+      "sessionType": "general",
+      "sessions": [
+        "sample-vault:observability",
+        "sample-vault:tools"
+      ],
+      "layer": "vault",
+      "provenance": "vault"
+    },
+    {
+      "source": "README.md",
+      "target": "alignment-context.md",
+      "weight": 1,
+      "sessionType": "infrastructure",
+      "sessions": [
+        "sample-vault:README"
+      ],
+      "layer": "vault",
+      "provenance": "vault"
+    },
+    {
+      "source": "README.md",
+      "target": "architecture.md",
+      "weight": 1,
+      "sessionType": "infrastructure",
+      "sessions": [
+        "sample-vault:README"
+      ],
+      "layer": "vault",
+      "provenance": "vault"
+    },
+    {
+      "source": "README.md",
+      "target": "brain-map.md",
+      "weight": 1,
+      "sessionType": "infrastructure",
+      "sessions": [
+        "sample-vault:README"
+      ],
+      "layer": "vault",
+      "provenance": "vault"
+    },
+    {
+      "source": "README.md",
+      "target": "clarification-queue.md",
+      "weight": 1,
+      "sessionType": "infrastructure",
+      "sessions": [
+        "sample-vault:README"
+      ],
+      "layer": "vault",
+      "provenance": "vault"
+    },
+    {
+      "source": "README.md",
+      "target": "skills-harness.md",
+      "weight": 1,
+      "sessionType": "general",
+      "sessions": [
+        "sample-vault:skills-harness"
+      ],
+      "layer": "vault",
+      "provenance": "vault"
+    },
+    {
+      "source": "README.md",
+      "target": "survey-sync-session.md",
+      "weight": 1,
+      "sessionType": "infrastructure",
+      "sessions": [
+        "sample-vault:README"
+      ],
+      "layer": "vault",
+      "provenance": "vault"
+    },
+    {
+      "source": "skills-harness.md",
+      "target": "tools.md",
+      "weight": 1,
+      "sessionType": "general",
+      "sessions": [
+        "sample-vault:skills-harness"
+      ],
+      "layer": "vault",
+      "provenance": "vault"
+    },
+    {
+      "source": "sqlite-persistence.md",
+      "target": "survey-sync-session.md",
+      "weight": 2,
+      "sessionType": "memory",
+      "sessions": [
+        "sample-vault:sqlite-persistence",
+        "sample-vault:survey-sync-session"
+      ],
+      "layer": "vault",
+      "provenance": "vault"
+    }
+  ],
+  "generated": "2026-12-23T15:00:00Z",
+  "sessionCount": 11,
   "sourceRoots": [
     {
-      "path": "D:\\portfolio-harness\\.cursor\\state",
-      "label": "portfolio-harness"
+      "path": "docs/sample-brain-map",
+      "label": "sample-vault"
     }
   ]
 }

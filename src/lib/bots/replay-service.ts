@@ -6,7 +6,6 @@ import {
   readBotProfileBaselines,
   readBotProfileHistory,
   readCurrentBotProfile,
-  readPublicBotProfileAt,
   botHasReplayRecords,
   type BotProfileRecord,
 } from '@/lib/storage/repositories/bot-profiles';
@@ -25,7 +24,7 @@ import {
 } from '@/lib/storage/history-bounds';
 import { TEAM_AGENT_STATES, type TeamStatusRecord } from '@/lib/team/schema';
 import { formatDigestTime } from './digest-format';
-import type { Replay, ReplayGap, ReplayItem, ReplayWindow } from './replay-format';
+import { sanitizeReplayText, type Replay, type ReplayGap, type ReplayItem, type ReplayWindow } from './replay-format';
 import { isBotId, scanBotText, type BotErrorClass, type BotProfile } from './schema';
 
 const WINDOWS: Record<Exclude<ReplayWindow, 'since'>, number> = {
@@ -124,7 +123,37 @@ function publishable(p: BotProfile | null | undefined): p is BotProfile {
 }
 
 function safe(value: string | null | undefined): string | null {
-  return typeof value === 'string' && value.length > 0 && scanBotText(value) === null ? value : null;
+  if (typeof value !== 'string' || value.length === 0 || scanBotText(value) !== null) return null;
+  const cleaned = sanitizeReplayText(value);
+  return cleaned.length > 0 && scanBotText(cleaned) === null ? cleaned : null;
+}
+
+function nullableText(value: string | null): string | null {
+  return value === null ? null : sanitizeReplayText(value);
+}
+
+function sanitizeItem(item: ReplayItem): ReplayItem {
+  return {
+    ...item,
+    id: sanitizeReplayText(item.id),
+    bot_id: nullableText(item.bot_id),
+    name: sanitizeReplayText(item.name),
+    source_record_id: sanitizeReplayText(item.source_record_id),
+    server_time_ct: sanitizeReplayText(item.server_time_ct),
+    provenance: sanitizeReplayText(item.provenance),
+    summary: sanitizeReplayText(item.summary),
+    cause: nullableText(item.cause),
+    transition: item.transition
+      ? { from: nullableText(item.transition.from), to: nullableText(item.transition.to) }
+      : null,
+    snapshot: {
+      state: nullableText(item.snapshot.state),
+      task: nullableText(item.snapshot.task),
+      lane: nullableText(item.snapshot.lane),
+      visibility: nullableText(item.snapshot.visibility),
+    },
+    ...(item.related_event_ids ? { related_event_ids: item.related_event_ids.map(sanitizeReplayText) } : {}),
+  };
 }
 
 function compare(a: string, b: string): number {
@@ -179,9 +208,14 @@ function buildReplay(query: ReplayQuery, now: Date): Replay | null {
   };
 
   const profilePage = readBotProfileHistory(options);
-  const teamPage = readTeamStatusHistory(options, REPLAY_HISTORY_DAYS);
   const profileBaseline = readBotProfileBaselines(baselineOptions);
-  const teamBaseline = readTeamStatusBaselines(baselineOptions, REPLAY_HISTORY_DAYS);
+  // Public replay never reads or joins team status.
+  const teamPage = publicOnly
+    ? { records: [] as TeamStatusRecord[], truncated: false }
+    : readTeamStatusHistory(options, REPLAY_HISTORY_DAYS);
+  const teamBaseline = publicOnly
+    ? { records: [] as TeamStatusRecord[], truncated: false }
+    : readTeamStatusBaselines(baselineOptions, REPLAY_HISTORY_DAYS);
 
   const eligible = (id: string): boolean => {
     if (!isBotId(id)) return false;
@@ -197,7 +231,7 @@ function buildReplay(query: ReplayQuery, now: Date): Replay | null {
     time: string,
     bot: string | null,
     name: string,
-    rest: Pick<ReplayItem, 'actor_kind' | 'provenance' | 'summary' | 'cause' | 'transition' | 'snapshot'>,
+    rest: Pick<ReplayItem, 'actor_kind' | 'provenance' | 'provenance_mode' | 'summary' | 'cause' | 'transition' | 'snapshot'>,
   ): ReplayItem => {
     const iso = new Date(time).toISOString();
     return {
@@ -261,6 +295,7 @@ function buildReplay(query: ReplayQuery, now: Date): Replay | null {
       {
         actor_kind: 'agent',
         provenance: p ? 'bot_profile_records · ' + p.provenance : 'bot_profile_records · unreadable',
+        provenance_mode: p?.provenance === 'live' ? 'live' : 'synthetic',
         summary: !p ? 'Unreadable profile record' : prev ? 'Profile updated' : 'Profile recorded',
         cause: changes.join(' '),
         transition: p && prev && prev.lane !== p.lane ? { from: prev.lane, to: p.lane } : null,
@@ -277,56 +312,45 @@ function buildReplay(query: ReplayQuery, now: Date): Replay | null {
 
   const teams = teamPage.records.slice().sort((a, b) =>
     Date.parse(a.updated_at) - Date.parse(b.updated_at) || a.seq - b.seq);
-  let publicTeamCount = 0;
   for (const row of teams) {
     if (!eligible(row.agent_id)) continue;
-    let publicProfile: BotProfile | null = null;
-    if (publicOnly) {
-      publicProfile = readPublicBotProfileAt(row.agent_id, row.updated_at, now)?.profile ?? null;
-      if (!publicProfile) continue;
-    }
     const prev = previousTeam.get(row.agent_id);
     previousTeam.set(row.agent_id, row);
     const state = stateOf(row);
     const previousState = prev ? stateOf(prev) : null;
-    if (publicOnly && prev && previousState === state) continue;
-
     const causes: string[] = [];
     if (!prev) causes.push('First available team status in this replay context.');
     else if (previousState !== state) {
       causes.push('Team state changed from ' + (previousState ?? 'unknown') + ' to ' + (state ?? 'unknown') + '.');
     }
-    if (!publicOnly) {
-      const task = safe(row.task);
-      if (task && (!prev || safe(prev.task) !== task)) causes.push('Task reported: “' + task + '”.');
-      const blocker = safe(row.blocker);
-      if (blocker) causes.push('Blocker reported: “' + blocker + '”.');
-      if (row.waiting_on_andre?.flag) {
-        const ask = safe(row.waiting_on_andre.ask);
-        causes.push(ask ? 'Waiting on operator: “' + ask + '”.' : 'Waiting on operator.');
-      }
+    const task = safe(row.task);
+    if (task && (!prev || safe(prev.task) !== task)) causes.push('Task reported: “' + task + '”.');
+    const blocker = safe(row.blocker);
+    if (blocker) causes.push('Blocker reported: “' + blocker + '”.');
+    if (row.waiting_on_andre?.flag) {
+      const ask = safe(row.waiting_on_andre.ask);
+      causes.push(ask ? 'Waiting on operator: “' + ask + '”.' : 'Waiting on operator.');
     }
     if (causes.length === 0) causes.push('Team status snapshot recorded.');
     const profileName = previousProfiles.get(row.agent_id)?.profile?.name;
     const item = make(
       'team_status',
-      publicOnly ? 'public-status-' + (++publicTeamCount) : row.id,
+      row.id,
       row.updated_at,
       row.agent_id,
-      publicProfile?.name ?? safe(row.name) ?? profileName ?? row.agent_id,
+      safe(row.name) ?? profileName ?? row.agent_id,
       {
         actor_kind: 'agent',
-        provenance: publicOnly
-          ? 'team_status_records · public projection'
-          : 'team_status_records · ' + (row.source === 'routine' ? 'routine' : 'manual'),
+        provenance: 'team_status_records · ' + (row.source === 'routine' ? 'routine' : 'manual'),
+        provenance_mode: 'live',
         summary: 'Team status: ' + (state ?? 'unknown'),
         cause: causes.join(' '),
         transition: { from: previousState, to: state },
         snapshot: {
           state,
-          task: publicOnly ? null : safe(row.task),
+          task: safe(row.task),
           lane: null,
-          visibility: publicOnly ? 'public' : null,
+          visibility: null,
         },
       },
     );
@@ -359,6 +383,7 @@ function buildReplay(query: ReplayQuery, now: Date): Replay | null {
         provenance: row.table === 'autoresearch_events'
           ? 'autoresearch_events.jsonl · recorded experiment event'
           : row.table + (row.table === 'alignment_context_items' ? ' · intent ledger' : ''),
+        provenance_mode: 'live',
         summary: row.summary,
         cause: row.cause,
         transition: row.table === 'clarification_requests' ? { from: 'pending', to: 'answered' } : null,
@@ -369,11 +394,39 @@ function buildReplay(query: ReplayQuery, now: Date): Replay | null {
   }
 
   events.sort(chronological);
+
+  // Other sources do not store their own data mode. Use the associated bot's
+  // latest available profile at the time of the event so seeded bots stay synthetic.
+  const profileModes = new Map<string, { time: number; mode: ReplayItem['provenance_mode'] }[]>();
+  for (const row of [...profileBaseline.records, ...profiles]) {
+    if (!eligible(row.bot_id)) continue;
+    if (publicOnly && !publishable(row.profile)) continue;
+    const list = profileModes.get(row.bot_id) ?? [];
+    list.push({
+      time: Date.parse(row.received_at),
+      mode: row.profile?.provenance === 'live' ? 'live' : 'synthetic',
+    });
+    profileModes.set(row.bot_id, list);
+  }
+  profileModes.forEach((list) => list.sort((a, b) => a.time - b.time));
+  const modeCursors = new Map<string, number>();
+  for (const { item } of events) {
+    if (item.source_type === 'bot_profile' || item.bot_id === null) continue;
+    const list = profileModes.get(item.bot_id);
+    if (!list) continue;
+    const at = Date.parse(item.server_time);
+    let cursor = modeCursors.get(item.bot_id) ?? 0;
+    while (cursor < list.length && list[cursor].time <= at) cursor++;
+    modeCursors.set(item.bot_id, cursor);
+    if (cursor > 0) item.provenance_mode = list[cursor - 1].mode;
+  }
+
   const selected = events.slice(Math.max(0, events.length - query.limit));
   const items = selected.map((e, index) => {
-    if (!publicOnly) return e.item;
+    const item = sanitizeItem(e.item);
+    if (!publicOnly) return item;
     // Public identifiers are local to the returned timeline.
-    return { ...e.item, id: 'public-replay-' + (index + 1) };
+    return { ...item, id: 'public-replay-' + (index + 1) };
   });
 
   const truncated = profilePage.truncated || teamPage.truncated ||
@@ -395,7 +448,9 @@ function buildReplay(query: ReplayQuery, now: Date): Replay | null {
       start: query.since,
       end: Date.parse(until) < Date.parse(cutoff) ? until : cutoff,
       reason: 'profile_retention',
-      message: 'Profile records expire after 90 days. Team status has no expiration and may still be available for this period.',
+      message: publicOnly
+            ? 'Profile records expire after 90 days.'
+            : 'Profile records expire after 90 days. Team status has no expiration and may still be available for this period.',
     });
   }
 
@@ -447,15 +502,19 @@ function buildReplay(query: ReplayQuery, now: Date): Replay | null {
       earlier_records_absent: earlierAbsent,
       earliest_profile_at: earliestProfile,
       gaps,
-      note: 'Bot profiles expire after 90 days. Team status has no TTL. Replay does not preserve or extend expired profile data.',
+      note: publicOnly
+        ? 'Bot profiles expire after 90 days. Replay does not preserve or extend expired profile data.'
+        : 'Bot profiles expire after 90 days. Team status has no TTL. Replay does not preserve or extend expired profile data.',
     },
     sources: [
       { source: 'bot_profile_records', status: 'available', truncated: profilePage.truncated || profileBaseline.truncated },
-      {
-        source: 'team_status_records',
-        status: sqliteExists('team_status_records') ? 'available' : 'unavailable',
-        truncated: teamPage.truncated || teamBaseline.truncated,
-      },
+      publicOnly
+        ? { source: 'team_status_records', status: 'excluded', truncated: false }
+        : {
+            source: 'team_status_records',
+            status: sqliteExists('team_status_records') ? 'available' : 'unavailable',
+            truncated: teamPage.truncated || teamBaseline.truncated,
+          },
       ...supplemental.map((s) => ({ source: s.source, status: s.status, truncated: s.truncated })),
     ],
     note: 'Replay shows recorded changes only. It is read-only and never re-executes actions.',

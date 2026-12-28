@@ -11,6 +11,10 @@ export type ReplayItem = {
   server_time_ct: string;
   actor_kind: 'human' | 'agent';
   provenance: string;
+  /** Seeded profiles are reported as synthetic. */
+  provenance_mode: 'live' | 'synthetic';
+  /** Reserved for linking related events in later sightings and lineage views. */
+  related_event_ids?: string[];
   summary: string;
   cause: string | null;
   transition: { from: string | null; to: string | null } | null;
@@ -66,3 +70,10 @@ export type Replay = {
   }[];
   note: string;
 };
+
+const UNSAFE_REPLAY_TEXT = /[\u0000-\u0008\u000B-\u001F\u007F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+
+/** Remove directional overrides and ASCII controls while preserving newlines and tabs. */
+export function sanitizeReplayText(value: string): string {
+  return value.replace(UNSAFE_REPLAY_TEXT, '');
+}

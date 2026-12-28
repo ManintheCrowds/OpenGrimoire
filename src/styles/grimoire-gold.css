@@ -1304,3 +1304,71 @@
     scroll-behavior: auto;
   }
 }
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-replay-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px dashed var(--amber-warn);
+  background: var(--bg-surface);
+  color: var(--ivory-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.bestiary[data-theme="grimoire-gold"] .bestiary-replay-clamped {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-left: 4px double var(--gold-primary);
+  color: var(--ivory-text);
+  overflow-wrap: anywhere;
+}
+.bestiary[data-theme="grimoire-gold"] .bestiary-replay-clamped p {
+  margin: 0;
+}
+.bestiary[data-theme="grimoire-gold"] .bestiary-replay-clamped strong {
+  color: var(--ivory-text);
+}
+.bestiary[data-theme="grimoire-gold"] .bestiary-replay button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.bestiary[data-theme="grimoire-gold"] .bestiary-replay button {
+  max-width: 100%;
+  white-space: normal;
+}
+.bestiary[data-theme="grimoire-gold"] .bestiary-replay,
+.bestiary[data-theme="grimoire-gold"] .bestiary-replay *,
+.bestiary[data-theme="grimoire-gold"] .bestiary-replay *::before,
+.bestiary[data-theme="grimoire-gold"] .bestiary-replay *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+.bestiary[data-theme="grimoire-gold"] .bestiary-drawer:has(.bestiary-replay[data-replaying="true"]) .agent-sprite {
+  animation: none;
+  background-position: var(--agent-sprite-static-position, 0px) 0;
+}
+.bestiary[data-theme="grimoire-gold"] .bestiary-drawer:has(.bestiary-replay[data-replaying="true"]),
+.bestiary[data-theme="grimoire-gold"] .bestiary-drawer:has(.bestiary-replay[data-replaying="true"]) * {
+  animation: none !important;
+  transition: none !important;
+}
+@media (max-width: 480px) {
+  .bestiary[data-theme="grimoire-gold"] .bestiary-replay-scrubber {
+    padding: 8px;
+  }
+  .bestiary[data-theme="grimoire-gold"] .bestiary-replay-steps > button {
+    flex: 1 1 40%;
+    min-width: 0;
+  }
+}

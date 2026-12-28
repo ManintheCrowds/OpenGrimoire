@@ -172,3 +172,27 @@ describe('middleware OA-4 encoded test routes', () => {
     expect(text).toContain('Dev-only routes are disabled');
   });
 });
+
+describe('middleware normalized graph segment variants', () => {
+  it.each([
+    '/xx/%252562rain-map-graph.json',
+    '/xx%252Fbrain-map-graph.local.json',
+    '/xx/%2e%2e/yy/brain-map-graph.json/',
+    '/xx/.brain-map-graph.json',
+    '/xx/brain%E2%80%8B-map-graph.json',
+    '/xx/' + encodeURIComponent('ｂｒａｉｎ－ｍａｐ－ｇｒａｐｈ．ｊｓｏｎ'),
+  ])('returns the static denylist response for %s', async (path) => {
+    const response = middleware(requestFor(path));
+    expect(response.status).toBe(404);
+    expect(JSON.stringify(await jsonBody(response))).toContain(GRAPH_DETAIL);
+  });
+
+  it.each([
+    '/xx/brain-map-graph%ZZ.json',
+    '/xx/brain-map-graph%2525252525252Ejson',
+  ])('fails closed on invalid or excessively encoded path %s', (path) => {
+    const response = middleware(requestFor(path));
+    expect(response.status).toBe(404);
+    expect(response.headers.get('x-middleware-next')).toBeNull();
+  });
+});

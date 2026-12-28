@@ -17,8 +17,9 @@ import { createRateLimiter } from './lib/rate-limit-in-memory';
  *
  * CVE-2025-29927 skipped this function when a client sent `x-middleware-subrequest`.
  * Next.js 14.2.25+ does not honor that header. `src/instrumentation.ts` also strips it
- * on the Node server. Static brain-map JSON, production `/test*` gates, and the rate
- * limits below are enforced only here. Admin and brain-map API handlers check auth themselves.
+ * on the Node server. The legacy static brain-map denylist is defense in depth; graph JSON
+ * is stored outside public/. Production `/test*` gates and the rate limits below are enforced
+ * only here. Admin and brain-map API handlers check auth themselves.
  */
 
 /** POST /api/survey — single Node instance; not for multi-replica. */
@@ -106,7 +107,7 @@ function handleMiddleware(request: NextRequest) {
     );
   }
 
-  if (isBlockedBrainMapStaticPath(pathname)) {
+  if (isBlockedBrainMapStaticPath(request.nextUrl.pathname)) {
     return NextResponse.json(BRAIN_MAP_STATIC_404, { status: 404 });
   }
 

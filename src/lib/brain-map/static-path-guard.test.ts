@@ -60,3 +60,34 @@ describe('isBlockedBrainMapStaticPath', () => {
     expect(isBlockedBrainMapStaticPath('/branding/logo.svg')).toBe(false);
   });
 });
+
+describe('defense-in-depth graph segment matching', () => {
+  it.each([
+    '/en/brain-map-graph.json',
+    '/a/b/c/BRAIN-MAP-GRAPH.LOCAL.JSON',
+    '/xx/%252562rain-map-graph.json',
+    '/xx%252Fbrain-map-graph.local.json',
+    '/xx\\brain-map-graph.json',
+    '/xx/%2e%2e/yy/brain-map-graph.json/',
+    '/xx//./brain-map-graph.json.bak',
+    '/brain-map-graph.json/../branding/logo.svg',
+    '/xx/brain-map-graph.local.json/%2e%2e/other',
+    '/xx/.brain-map-graph.json',
+    '/xx/Copy%20of%20brain-map-graph.json',
+    '/xx/brain%E2%80%8B-map-graph.json',
+    '/xx/' + encodeURIComponent('ｂｒａｉｎ－ｍａｐ－ｇｒａｐｈ．ｊｓｏｎ'),
+    '/xx/brain-map-graph.json/child',
+  ])('blocks %s', (path) => {
+    expect(isBlockedBrainMapStaticPath(path)).toBe(true);
+  });
+
+  it.each([
+    '/xx/api/brain-map/graph',
+    '/sprites/opengrimoire-agent/animation.json',
+    '/xx/brain-map',
+    '/brain-map-graph',
+    '/docs/graph.json',
+  ])('allows unrelated path %s', (path) => {
+    expect(isBlockedBrainMapStaticPath(path)).toBe(false);
+  });
+});

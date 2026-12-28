@@ -43,6 +43,8 @@ export type Digest = {
     elapsed_ms: number;
     elapsed: string;
     retention_gap: boolean;
+    since_clamped?: boolean;
+    requested_since?: string;
   };
   recorded_changes: number;
   counts: Record<DigestCategory, number>;
@@ -55,6 +57,8 @@ export type Digest = {
   truncated: boolean;
   coverage: {
     has_records: boolean;
+    truncated?: boolean;
+    row_limit?: number;
     team_status_available: boolean;
     note: string;
   };

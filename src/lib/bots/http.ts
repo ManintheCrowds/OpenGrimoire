@@ -33,7 +33,8 @@ export function botsError(
   let route = '/api/bots';
   try {
     const p = new URL(request.url).pathname;
-    if (p === '/api/bots/heartbeat' || p === '/api/bots/digest') route = p;
+    if (p === '/api/bots/heartbeat' || p === '/api/bots/digest' || p === '/api/bots/replay') route = p;
+    else if (/^\/api\/bots\/[^/]+\/replay$/.test(p)) route = '/api/bots/[id]/replay';
     else if (p !== '/api/bots') route = '/api/bots/[id]';
   } catch {
     /* keep the fixed route */

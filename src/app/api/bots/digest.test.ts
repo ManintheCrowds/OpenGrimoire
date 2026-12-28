@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HISTORY_SCAN_LIMIT } from '@/lib/storage/history-bounds';
 
 const mocks = vi.hoisted(() => ({ cookies: vi.fn(), verifyAdminSessionToken: vi.fn() }));
 vi.mock('server-only', () => ({}));
@@ -268,12 +269,104 @@ describe('GET /api/bots/digest', () => {
     expect(d.items.some((i) => i.kind === 'completed')).toBe(true);
   });
 
-  it('preserves detail access for a pre-existing bot named digest', async () => {
-    profile(1, { bot_id: 'digest', name: 'Existing Digest Bot' });
-    const legacy = await get('');
-    expect(legacy.status).toBe(200);
-    expect((await legacy.json()).bot.bot_id).toBe('digest');
-    const d = await digest('?window=24h');
-    expect(d.items.some((i) => i.bot_id === 'digest')).toBe(true);
+  it.each(['digest', 'replay', 'DIGEST', 'Replay', ' digest ', ' replay '])(
+    'rejects reserved bot identifier %j',
+    async (id) => {
+      const body = { bot_id: id, name: 'Reserved Bot', lane: 'builder' };
+      expect(schema.isReservedBotId(id)).toBe(true);
+      expect(schema.validateBotHeartbeat(body).ok).toBe(false);
+      expect(schema.validateStoredBotProfile(body).ok).toBe(false);
+      expect(schema.isBotId(id)).toBe(false);
+    },
+  );
+
+  it('enforces reserved identifiers in the database', async () => {
+    profile(1);
+    const sqlite = await db();
+    for (const id of ['digest', 'replay']) {
+      expect(() =>
+        sqlite.prepare(
+          "INSERT INTO bot_profile_records (id, schema_version, bot_id, name, lane, provenance, received_at, payload_hash) VALUES (?, 1, ?, 'Reserved', 'builder', 'live', ?, 'x')",
+        ).run('reserved-' + id, id, START.toISOString()),
+      ).toThrow(/reserved bot id/);
+    }
+  });
+
+  it.each(['', '?visibility=public', '?visibility=private', '?window=24h'])(
+    'serves a strictly read-only digest for %j',
+    async (query) => {
+      profile(24 * 91);
+      const sqlite = await db();
+      const before = sqlite.prepare('SELECT total_changes() AS n').get();
+      const response = await get(query);
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.schema_version).toBe(1);
+      expect(body.interval).toBeDefined();
+      expect(body.bot).toBeUndefined();
+      expect(sqlite.prepare('SELECT total_changes() AS n').get()).toEqual(before);
+      expect(sqlite.prepare('SELECT COUNT(*) AS n FROM bot_profile_records').get()).toEqual({ n: 1 });
+    },
+  );
+
+  it('clamps old digest intervals to 90 days without deleting stored history', async () => {
+    status(24 * 120, { agent_id: 'old-agent', name: 'Old Agent' });
+    status(24 * 10, { agent_id: 'recent-agent', name: 'Recent Agent' });
+    const d = await digest('?since=1970-01-01T00:00:00Z');
+    const cutoff = new Date(START.getTime() - 90 * 24 * HOUR).toISOString();
+    expect(d.interval.since).toBe(cutoff);
+    expect(d.interval.since_clamped).toBe(true);
+    expect(d.interval.requested_since).toBe('1970-01-01T00:00:00.000Z');
+    expect(d.interval.retention_gap).toBe(true);
+    expect(d.items.map((i) => i.bot_id)).toEqual(['recent-agent']);
+    const sqlite = await db();
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM team_status_records').get()).toEqual({ n: 2 });
+  });
+
+  it('limits history reads in SQL and reports truncation', async () => {
+    profile(3, { visibility: 'public' });
+    const sqlite = await db();
+    const insertTeam = sqlite.prepare(
+      "INSERT INTO team_status_records (id, schema_version, agent_id, name, task, state, source, received_at) VALUES (?, 1, 'private-agent', 'Private Agent', ?, 'working', 'manual', ?)",
+    );
+    sqlite.transaction(() => {
+      for (let i = 0; i < HISTORY_SCAN_LIMIT + 5; i++) {
+        insertTeam.run('bulk-team-' + i, 'Task ' + i, new Date(START.getTime() - HOUR + i).toISOString());
+      }
+    })();
+    const insertProfile = sqlite.prepare(
+      "INSERT INTO bot_profile_records (id, schema_version, bot_id, name, lane, provenance, visibility, received_at, payload_hash) VALUES (?, 1, 'private-agent', 'Private Agent', 'builder', 'live', 'private', ?, 'x')",
+    );
+    sqlite.transaction(() => {
+      for (let i = 0; i < HISTORY_SCAN_LIMIT + 5; i++) {
+        insertProfile.run('bulk-profile-' + i, new Date(START.getTime() - HOUR + i).toISOString());
+      }
+    })();
+
+    const sql: string[] = [];
+    const original = sqlite.prepare.bind(sqlite);
+    vi.spyOn(sqlite, 'prepare').mockImplementation(((source: string) => {
+      sql.push(source);
+      return original(source);
+    }) as typeof sqlite.prepare);
+
+    const d = await digest();
+    expect(d.truncated).toBe(true);
+    expect(d.coverage.truncated).toBe(true);
+    expect(d.coverage.row_limit).toBe(HISTORY_SCAN_LIMIT);
+    const historySql = sql.filter((q) => /FROM (bot_profile_records|team_status_records) t/.test(q));
+    expect(historySql.length).toBeGreaterThanOrEqual(4);
+    expect(historySql.every((q) => q.includes('LIMIT ?'))).toBe(true);
+
+    const since = new Date(START.getTime() - 24 * HOUR).toISOString();
+    expect(profiles.listBotProfilesForDigest(since, START).length).toBeLessThanOrEqual(HISTORY_SCAN_LIMIT * 2);
+    expect(team.listTeamStatusForDigest(since, START.toISOString())).toHaveLength(HISTORY_SCAN_LIMIT);
+    expect(profiles.listRetainedBotProfilesForDigest(START)).toHaveLength(HISTORY_SCAN_LIMIT);
+
+    const pub = await digest('?window=24h&visibility=public');
+    expect(pub.truncated).toBe(false);
+    expect(pub.coverage.truncated).toBe(false);
+    expect(pub.items.map((i) => i.bot_id)).toEqual(['demo-builder']);
+    expect(JSON.stringify(pub)).not.toContain('private-agent');
   });
 });

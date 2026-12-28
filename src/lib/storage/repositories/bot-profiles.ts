@@ -2,6 +2,8 @@ import { createHash, randomUUID } from 'crypto';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { getDb, getSqlite } from '@/db/client';
 import { botProfileRecords } from '@/db/schema';
+import { DIGEST_HISTORY_DAYS, REPLAY_HISTORY_DAYS, daysBefore, type HistoryPage, type HistoryReadOptions } from '@/lib/storage/history-bounds';
+import { mergeHistoryPages, readBaselineRows, readHistoryRows } from '@/lib/storage/history-query';
 import {
   canonicalProfile,
   validateStoredBotProfile,
@@ -230,46 +232,130 @@ export function listLatestBotProfiles(now: Date = new Date()): BotProfileRecord[
     .map(decode);
 }
 
+type RawProfile = {
+  seq: number; id: string; schema_version: number; bot_id: string; name: string; lane: string;
+  current_work: string | null; active_routines_count: number | null; open_prs_json: string;
+  pending_approvals_json: string; recent_trophies_json: string; skills_json: string;
+  handoff_targets_json: string; usage_hint_json: string | null; sprite_ref: string | null;
+  provenance: string; visibility: string; last_seen_at: string | null; heartbeat_id: string | null;
+  payload_hash: string; received_at: string;
+};
+
+function decodeRaw(r: RawProfile): BotProfileRecord {
+  return decode({
+    seq: r.seq,
+    id: r.id,
+    schemaVersion: r.schema_version,
+    botId: r.bot_id,
+    name: r.name,
+    lane: r.lane,
+    currentWork: r.current_work,
+    activeRoutinesCount: r.active_routines_count,
+    openPrsJson: r.open_prs_json,
+    pendingApprovalsJson: r.pending_approvals_json,
+    recentTrophiesJson: r.recent_trophies_json,
+    skillsJson: r.skills_json,
+    handoffTargetsJson: r.handoff_targets_json,
+    usageHintJson: r.usage_hint_json,
+    spriteRef: r.sprite_ref,
+    provenance: r.provenance,
+    visibility: r.visibility,
+    lastSeenAt: r.last_seen_at,
+    heartbeatId: r.heartbeat_id,
+    payloadHash: r.payload_hash,
+    receivedAt: r.received_at,
+  } as Row);
+}
+
+function decodePage(page: HistoryPage<RawProfile>): HistoryPage<BotProfileRecord> {
+  return { records: page.records.map(decodeRaw), truncated: page.truncated };
+}
+
+/** Bounded retained profile history. Expired rows are ignored without writing. */
+export function readBotProfileHistory(options: HistoryReadOptions): HistoryPage<BotProfileRecord> {
+  const cutoff = botProfileRetentionCutoff(options.now);
+  const until = options.until < options.now.toISOString() ? options.until : options.now.toISOString();
+  return decodePage(readHistoryRows<RawProfile>(getSqlite(), 'profile', { ...options, until }, cutoff));
+}
+
+/** Latest retained profile before an interval, per bot, bounded and read-only. */
+export function readBotProfileBaselines(options: HistoryReadOptions): HistoryPage<BotProfileRecord> {
+  return decodePage(readBaselineRows<RawProfile>(
+    getSqlite(), 'profile', options, botProfileRetentionCutoff(options.now),
+  ));
+}
+
 /**
  * Retained profile records for a digest: every record in (since, now], plus the latest earlier
  * record per bot as a baseline. Expired rows are ignored without writing; normal bot reads prune them.
  */
-export function listBotProfilesForDigest(since: string, now: Date = new Date()): BotProfileRecord[] {
-  const cutoff = botProfileRetentionCutoff(now);
-  const until = now.toISOString();
-  return getDb()
-    .select()
-    .from(botProfileRecords)
-    .where(
-      and(
-        sql`${botProfileRecords.receivedAt} >= ${cutoff}`,
-        sql`${botProfileRecords.receivedAt} <= ${until}`,
-        sql`(${botProfileRecords.receivedAt} > ${since} OR ${botProfileRecords.seq} IN (
-          SELECT MAX(seq) FROM bot_profile_records
-          WHERE received_at >= ${cutoff} AND received_at <= ${since}
-          GROUP BY bot_id
-        ))`,
-      ),
-    )
-    .orderBy(botProfileRecords.seq)
-    .all()
-    .map(decode);
+export function readBotProfilesForDigest(
+  since: string,
+  now: Date = new Date(),
+  publicOnly = false,
+): HistoryPage<BotProfileRecord> {
+  const lower = daysBefore(now, DIGEST_HISTORY_DAYS);
+  const effective = Date.parse(since) < Date.parse(lower) ? lower : since;
+  const options: HistoryReadOptions = { since: effective, until: now.toISOString(), now, publicOnly };
+  const records = readBotProfileHistory(options);
+  const baselines = readBotProfileBaselines(options);
+  return mergeHistoryPages(baselines, records);
 }
 
-/** All retained profile records up to now, used to establish visibility at each historical time. */
+export function listBotProfilesForDigest(since: string, now: Date = new Date()): BotProfileRecord[] {
+  return readBotProfilesForDigest(since, now).records;
+}
+
+/** All retained profile records up to now, bounded, used to establish historical visibility. */
+export function readRetainedBotProfilesForDigest(
+  now: Date = new Date(),
+  publicOnly = false,
+): HistoryPage<BotProfileRecord> {
+  return readBotProfileHistory({
+    since: botProfileRetentionCutoff(now),
+    until: now.toISOString(),
+    now,
+    inclusive: true,
+    publicOnly,
+  });
+}
+
 export function listRetainedBotProfilesForDigest(now: Date = new Date()): BotProfileRecord[] {
-  return getDb()
-    .select()
-    .from(botProfileRecords)
-    .where(
-      and(
-        sql`${botProfileRecords.receivedAt} >= ${botProfileRetentionCutoff(now)}`,
-        sql`${botProfileRecords.receivedAt} <= ${now.toISOString()}`,
-      ),
-    )
-    .orderBy(botProfileRecords.seq)
-    .all()
-    .map(decode);
+  return readRetainedBotProfilesForDigest(now).records;
+}
+
+/** Current retained profile for one bot, without pruning or other writes. */
+export function readCurrentBotProfile(botId: string, now: Date = new Date()): BotProfileRecord | null {
+  const row = getSqlite().prepare(
+    'SELECT * FROM bot_profile_records WHERE bot_id = ? AND received_at >= ? AND received_at <= ? ORDER BY seq DESC LIMIT 1',
+  ).get(botId, botProfileRetentionCutoff(now), now.toISOString()) as RawProfile | undefined;
+  return row ? decodeRaw(row) : null;
+}
+
+/** Historical public profile applicable at a recorded time; mixed or private ties fail closed. */
+export function readPublicBotProfileAt(botId: string, at: string, now: Date = new Date()): BotProfileRecord | null {
+  const sqlite = getSqlite();
+  const row = sqlite.prepare(
+    'SELECT * FROM bot_profile_records WHERE bot_id = ? AND received_at >= ? AND received_at <= ? ORDER BY received_at DESC, seq DESC LIMIT 1',
+  ).get(botId, botProfileRetentionCutoff(now), at) as RawProfile | undefined;
+  if (!row) return null;
+  const hiddenTie = sqlite.prepare(
+    "SELECT 1 FROM bot_profile_records WHERE bot_id = ? AND received_at = ? AND (visibility <> 'public' OR lane = 'personal') LIMIT 1",
+  ).get(botId, row.received_at);
+  if (hiddenTie) return null;
+  const record = decodeRaw(row);
+  return record.profile?.visibility === 'public' && record.profile.lane !== 'personal' ? record : null;
+}
+
+/** Whether any retained or stored record identifies this bot, without writing. */
+export function botHasReplayRecords(botId: string, now: Date = new Date()): boolean {
+  const sqlite = getSqlite();
+  if (readCurrentBotProfile(botId, now)) return true;
+  const team = sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'team_status_records'").get();
+  if (!team) return false;
+  return sqlite.prepare(
+    'SELECT 1 FROM team_status_records WHERE agent_id = ? AND received_at >= ? AND received_at <= ? ORDER BY received_at DESC LIMIT 1',
+  ).get(botId, daysBefore(now, REPLAY_HISTORY_DAYS), now.toISOString()) !== undefined;
 }
 
 export function listBotProfileHistory(botId: string, limit = 20, now: Date = new Date()): BotProfileRecord[] {

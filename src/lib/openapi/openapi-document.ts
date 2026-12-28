@@ -592,8 +592,228 @@ export const openApiDocument = {
           "403": {
             "description": "Forbidden"
           },
+          "405": {
+            "description": "Method not allowed"
+          },
           "500": {
             "description": "Storage error"
+          },
+          "503": {
+            "description": "BRAIN_MAP_SECRET not configured"
+          }
+        }
+      }
+    },
+    "/api/bots/replay": {
+      "get": {
+        "summary": "Read a provenance-backed Bestiary timeline",
+        "description": "Authenticated, strictly read-only replay. Defaults to 7d; maximum query range is 365 days. Profiles expire after 90 days; team status has no TTL. visibility=public excludes private records and all human decisions and autoresearch events. See docs/BOTS_INTAKE.md.",
+        "security": [
+          {
+            "BrainMapKey": []
+          },
+          {
+            "OperatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bot_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "24h",
+                "7d",
+                "30d",
+                "90d",
+                "180d",
+                "365d"
+              ]
+            }
+          },
+          {
+            "name": "visibility",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "public",
+                "private"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chronological recorded events with provenance, retention gaps and truncation metadata"
+          },
+          "400": {
+            "description": "Invalid query or bot identifier"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Bot not found or not available in this projection"
+          },
+          "405": {
+            "description": "Method not allowed"
+          },
+          "500": {
+            "description": "Storage error"
+          },
+          "503": {
+            "description": "BRAIN_MAP_SECRET not configured"
+          }
+        }
+      }
+    },
+    "/api/bots/{id}/replay": {
+      "get": {
+        "summary": "Read a provenance-backed Bestiary timeline for one bot",
+        "description": "Authenticated, strictly read-only replay. Defaults to 7d; maximum query range is 365 days. Profiles expire after 90 days; team status has no TTL. visibility=public excludes private records and all human decisions and autoresearch events. See docs/BOTS_INTAKE.md.",
+        "security": [
+          {
+            "BrainMapKey": []
+          },
+          {
+            "OperatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "24h",
+                "7d",
+                "30d",
+                "90d",
+                "180d",
+                "365d"
+              ]
+            }
+          },
+          {
+            "name": "visibility",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "public",
+                "private"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chronological recorded events with provenance, retention gaps and truncation metadata"
+          },
+          "400": {
+            "description": "Invalid query or bot identifier"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Bot not found or not available in this projection"
+          },
+          "405": {
+            "description": "Method not allowed"
+          },
+          "500": {
+            "description": "Storage error"
+          },
+          "503": {
+            "description": "BRAIN_MAP_SECRET not configured"
           }
         }
       }

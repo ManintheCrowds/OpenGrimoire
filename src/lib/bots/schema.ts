@@ -82,8 +82,10 @@ export function scanBotId(value: string): TeamErrorClass | null {
   return extraPii(value);
 }
 
+export const RESERVED_BOT_IDS = ['heartbeat', 'digest', 'replay'] as const;
+
 export function isReservedBotId(value: string): boolean {
-  return value.normalize('NFKC').trim().toLowerCase() === 'heartbeat';
+  return (RESERVED_BOT_IDS as readonly string[]).includes(value.normalize('NFKC').trim().toLowerCase());
 }
 
 export function isBotId(value: string): boolean {

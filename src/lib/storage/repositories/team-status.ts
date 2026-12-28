@@ -1,5 +1,7 @@
 import { randomUUID } from 'crypto';
 import { getSqlite } from '@/db/client';
+import { DIGEST_HISTORY_DAYS, REPLAY_HISTORY_DAYS, daysBefore, type HistoryPage, type HistoryReadOptions } from '@/lib/storage/history-bounds';
+import { mergeHistoryPages, readBaselineRows, readHistoryRows } from '@/lib/storage/history-query';
 import {
   TEAM_SCHEMA_VERSION,
   type TeamAgentState,
@@ -137,28 +139,51 @@ export function listTeamStatusHistory(options: {
   };
 }
 
+function teamTableExists(): boolean {
+  return getSqlite()
+    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'team_status_records'")
+    .get() !== undefined;
+}
+
+/** Bounded team status history. Team status itself has no TTL and is never deleted here. */
+export function readTeamStatusHistory(
+  options: HistoryReadOptions,
+  days: number = REPLAY_HISTORY_DAYS,
+): HistoryPage<TeamStatusRecord> {
+  if (!teamTableExists()) return { records: [], truncated: false };
+  const page = readHistoryRows<Row>(getSqlite(), 'team', options, daysBefore(options.now, days));
+  return { records: page.records.map(rowToRecord), truncated: page.truncated };
+}
+
+export function readTeamStatusBaselines(
+  options: HistoryReadOptions,
+  days: number = REPLAY_HISTORY_DAYS,
+): HistoryPage<TeamStatusRecord> {
+  if (!teamTableExists()) return { records: [], truncated: false };
+  const page = readBaselineRows<Row>(getSqlite(), 'team', options, daysBefore(options.now, days));
+  return { records: page.records.map(rowToRecord), truncated: page.truncated };
+}
+
 /**
  * Team status records in (since, until], plus the latest earlier record per agent as a baseline.
- * Returns an empty list on databases that predate the team status table.
+ * Digest reads are limited to the last 90 days. Returns an empty list on databases that predate
+ * the team status table.
  */
+export function readTeamStatusForDigest(
+  since: string,
+  until: string,
+  publicOnly = false,
+): HistoryPage<TeamStatusRecord> {
+  const now = new Date(until);
+  const lower = daysBefore(now, DIGEST_HISTORY_DAYS);
+  const effective = Date.parse(since) < Date.parse(lower) ? lower : since;
+  const options: HistoryReadOptions = { since: effective, until, now, publicOnly };
+  return mergeHistoryPages(
+    readTeamStatusBaselines(options, DIGEST_HISTORY_DAYS),
+    readTeamStatusHistory(options, DIGEST_HISTORY_DAYS),
+  );
+}
+
 export function listTeamStatusForDigest(since: string, until: string): TeamStatusRecord[] {
-  const sqlite = getSqlite();
-  const exists = sqlite
-    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'team_status_records'")
-    .get();
-  if (!exists) return [];
-  const rows = sqlite
-    .prepare(
-      `SELECT * FROM team_status_records
-       WHERE received_at <= ?
-         AND (received_at > ?
-           OR seq IN (
-             SELECT MAX(seq) FROM team_status_records
-             WHERE received_at <= ?
-             GROUP BY agent_id
-           ))
-       ORDER BY seq ASC`,
-    )
-    .all(until, since, since) as Row[];
-  return rows.map(rowToRecord);
+  return readTeamStatusForDigest(since, until).records;
 }

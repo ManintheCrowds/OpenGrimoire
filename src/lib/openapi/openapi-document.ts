@@ -531,6 +531,73 @@ export const openApiDocument = {
         }
       }
     },
+    '/api/bots/digest': {
+      "get": {
+        "summary": "Read a digest of recorded Bestiary changes",
+        "description": "Authenticated read-only digest. Use either since or window; defaults to 24h. visibility=public returns a restricted public projection. See docs/BOTS_INTAKE.md.",
+        "security": [
+          {
+            "BrainMapKey": []
+          },
+          {
+            "OperatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "8h",
+                "24h",
+                "7d"
+              ]
+            }
+          },
+          {
+            "name": "visibility",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "public",
+                "private"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Digest of recorded changes"
+          },
+          "400": {
+            "description": "Invalid query"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Storage error"
+          }
+        }
+      }
+    },
     '/api/bots/heartbeat': {
       "post": {
         "summary": "Append an advisory bot profile (idempotent, append-only)",

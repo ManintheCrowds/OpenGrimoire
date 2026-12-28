@@ -10,6 +10,7 @@ import {
   type BestiaryHistory,
   type BestiarySummary,
 } from '@/components/bestiary/BestiaryCards';
+import { BestiaryDigest } from '@/components/bestiary/BestiaryDigest';
 import { startVisiblePolling } from '@/components/bestiary/bestiaryPolling';
 import {
   EMPTY_FILTERS,
@@ -326,6 +327,8 @@ export default function AdminBestiaryPage() {
             {mixedProvenance ? ' · MIXED WITH LIVE DATA' : ''}
           </div>
         ) : null}
+
+        <BestiaryDigest visibility={filters.visibility} refresh={refresh} onDenied={deny} />
 
         <div className="bestiary-summary">
           {visibleData && kpiSummary ? (

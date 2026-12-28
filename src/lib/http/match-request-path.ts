@@ -16,12 +16,7 @@ export function pathnameTargetsExact(pathname: string, target: string): boolean 
 }
 
 export function pathnameTargetsAnyExact(pathname: string, targets: Iterable<string>): boolean {
-  for (const target of targets) {
-    if (pathnameTargetsExact(pathname, target)) {
-      return true;
-    }
-  }
-  return false;
+  return Array.from(targets).some((target) => pathnameTargetsExact(pathname, target));
 }
 
 export function pathnameTargetsPrefix(pathname: string, prefix: string): boolean {

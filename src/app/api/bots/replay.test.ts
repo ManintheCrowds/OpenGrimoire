@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HISTORY_SCAN_LIMIT } from '@/lib/storage/history-bounds';
+import { sanitizeReplayText } from '@/lib/bots/replay-format';
 
 const mocks = vi.hoisted(() => ({ cookies: vi.fn(), verifyAdminSessionToken: vi.fn() }));
 vi.mock('server-only', () => ({}));
@@ -255,7 +256,12 @@ describe('GET Bestiary temporal replay', () => {
 
     const pub = await replay('?window=180d&visibility=public');
     expect(pub.projection).toBe('public');
-    expect(pub.items.length).toBe(2);
+    expect(pub.items.length).toBe(1);
+    expect(pub.items.every((i) => i.source_type === 'bot_profile')).toBe(true);
+    expect(pub.counts).toEqual({ total: 1, human: 0, agent: 1 });
+    expect(pub.sources.find((s) => s.source === 'team_status_records')).toEqual({
+      source: 'team_status_records', status: 'excluded', truncated: false,
+    });
     expect(new Set(pub.items.map((i) => i.bot_id))).toEqual(new Set(['demo-builder']));
     const text = JSON.stringify(pub);
     for (const hidden of [
@@ -263,8 +269,15 @@ describe('GET Bestiary temporal replay', () => {
       'team-only', 'withdrawn-bot', 'clarification-one', 'session-one', 'alignment-one', 'waiting_on_andre',
     ]) expect(text).not.toContain(hidden);
 
-    for (const id of ['private-bot', 'personal-bot', 'team-only', 'withdrawn-bot', 'missing-bot']) {
-      expect((await one(id, '?visibility=public')).status).toBe(404);
+    const missing = await one('missing-bot', '?visibility=public');
+    expect(missing.status).toBe(404);
+    const missingBody = await missing.text();
+    expect(missing.headers.get('Cache-Control')).toBe('private, no-store');
+    for (const id of ['private-bot', 'personal-bot', 'team-only', 'withdrawn-bot']) {
+      const response = await one(id, '?visibility=public');
+      expect(response.status).toBe(404);
+      expect(await response.text()).toBe(missingBody);
+      expect(Array.from(response.headers.entries()).sort()).toEqual(Array.from(missing.headers.entries()).sort());
     }
     expect((await one('demo-builder', '?visibility=public')).status).toBe(200);
 
@@ -355,4 +368,220 @@ describe('GET Bestiary temporal replay', () => {
       expect((await detail[method](request)).status).toBe(405);
     }
   });
+
+  it('never queries team status for public replay and exposes only public profile snapshots', async () => {
+    profile(8, { name: 'Earlier Private', visibility: 'private' });
+    profile(7, { name: 'Public Builder', visibility: 'public' });
+    profile(6, { name: 'Middle Private', visibility: 'private' });
+    profile(5, { name: 'Current Public', visibility: 'public' });
+    profile(4, { bot_id: 'personal-bot', name: 'Personal Bot', lane: 'personal' });
+    profile(3, { bot_id: 'private-bot', name: 'Private Bot' });
+    status(2, { task: 'Internal team task' });
+    const sqlite = await db();
+
+    const queries: string[] = [];
+    const prepare = sqlite.prepare.bind(sqlite);
+    const spy = vi.spyOn(sqlite, 'prepare').mockImplementation(((sql: string) => {
+      queries.push(sql);
+      return prepare(sql);
+    }) as typeof sqlite.prepare);
+    try {
+      const pub = await replay('?window=180d&visibility=public');
+      const single = await one('demo-builder', '?window=180d&visibility=public');
+      expect(single.status).toBe(200);
+      const detailBody = (await single.json()) as Replay;
+      for (const result of [pub, detailBody]) {
+        expect(result.items.map((i) => i.name)).toEqual(['Public Builder', 'Current Public']);
+        expect(result.items.every((i) =>
+          i.source_type === 'bot_profile' && i.snapshot.visibility === 'public' && i.snapshot.lane !== 'personal',
+        )).toBe(true);
+        expect(result.truncated).toBe(false);
+        expect(result.sources.find((s) => s.source === 'team_status_records')).toEqual({
+          source: 'team_status_records', status: 'excluded', truncated: false,
+        });
+        expect(JSON.stringify(result)).not.toContain('Internal team task');
+      }
+      expect((await one('private-bot', '?visibility=public')).status).toBe(404);
+      expect((await one('personal-bot', '?visibility=public')).status).toBe(404);
+      expect(queries.length).toBeGreaterThan(0);
+      expect(queries.filter((q) => /team_status/i.test(q))).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+
+    const before = await replay('?window=180d&visibility=public');
+    sqlite.exec('DROP TABLE team_status_records;');
+    expect(await replay('?window=180d&visibility=public')).toEqual(before);
+    expect((await replay()).sources.find((s) => s.source === 'team_status_records')?.status).toBe('unavailable');
+  });
+
+  it('strips directional and control characters from projected replay text', async () => {
+    const unsafe = [
+      0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069,
+      0x200e, 0x200f, 0x061c, 0x00, 0x01, 0x08, 0x0b, 0x0c, 0x0d, 0x1b, 0x1f, 0x7f,
+    ].map((c) => String.fromCharCode(c)).join('');
+    expect(sanitizeReplayText('A' + unsafe + 'B\nC\tD')).toBe('AB\nC\tD');
+    expect(sanitizeReplayText('Café · 日本語 ◆')).toBe('Café · 日本語 ◆');
+
+    profile(4, { visibility: 'public', current_work: 'Initial work' });
+    const stored = profile(3, { visibility: 'public', current_work: 'Later work' });
+    const sqlite = await db();
+    sqlite.prepare(
+      "INSERT INTO team_status_records (id, schema_version, agent_id, name, task, state, source, received_at) VALUES (?, 1, 'demo-builder', 'Demo Builder', 'Safe task', 'working', 'manual', ?)",
+    ).run('team\u202e-id\u0007', iso(2));
+    await humanEvents();
+
+    const originalProfiles = profiles.readBotProfileHistory;
+    const decisions = await import('@/lib/storage/repositories/replay-events');
+    const originalDecisions = decisions.readReplayDecisions;
+    const profileSpy = vi.spyOn(profiles, 'readBotProfileHistory').mockImplementation((...args) => {
+      const page = originalProfiles(...args);
+      return {
+        ...page,
+        records: page.records.map((row) => row.profile && row.id === stored.record.id ? {
+          ...row,
+          id: row.id + '\u202e',
+          profile: {
+            ...row.profile,
+            name: 'Demo\u202e Builder',
+            current_work: 'Task\u0000 one\nline\ttwo',
+          },
+        } : row),
+      };
+    });
+    const decisionSpy = vi.spyOn(decisions, 'readReplayDecisions').mockImplementation((...args) =>
+      originalDecisions(...args).map((source) => ({
+        ...source,
+        records: source.records.map((row) => ({
+          ...row,
+          summary: 'Decision\u2067 recorded\u0007',
+          cause: 'Cause\u061c recorded\nsecond line\u007f',
+        })),
+      })),
+    );
+    try {
+      const result = await replay();
+      const single = (await (await one('demo-builder')).json()) as Replay;
+      const pub = await replay('?visibility=public');
+      for (const r of [result, single]) {
+        const p = r.items.find((i) => i.source_record_id === stored.record.id)!;
+        expect(p).toMatchObject({
+          id: 'bot_profile:' + stored.record.id,
+          name: 'Demo Builder',
+          snapshot: { task: 'Task one\nline\ttwo' },
+        });
+        expect(p.cause).toContain('Task one\nline\ttwo');
+        expect(r.items.find((i) => i.source_type === 'team_status')?.source_record_id).toBe('team-id');
+        expect(r.items.find((i) => i.source_type === 'human_decision')).toMatchObject({
+          summary: 'Decision recorded',
+          cause: 'Cause recorded\nsecond line',
+        });
+      }
+      expect(pub.items.length).toBeGreaterThan(0);
+      for (const r of [result, single, pub]) {
+        const check = (value: unknown): void => {
+          if (typeof value === 'string') expect(sanitizeReplayText(value)).toBe(value);
+          else if (Array.isArray(value)) value.forEach(check);
+          else if (value && typeof value === 'object') Object.values(value).forEach(check);
+        };
+        check(r);
+      }
+      expect(pub.items[0].name).toBe('Demo Builder');
+      expect(pub.items[0].snapshot.task).toBeNull();
+    } finally {
+      profileSpy.mockRestore();
+      decisionSpy.mockRestore();
+    }
+  });
+
+  it('tags live and synthetic records from stored provenance', async () => {
+    profile(5, { bot_id: 'live-bot', name: 'Live Bot', visibility: 'public' });
+    profile(4, { bot_id: 'synthetic-bot', name: 'Synthetic Bot', visibility: 'public', provenance: 'synthetic' });
+    profile(3, { bot_id: 'seed-bot', name: 'Seed Bot', visibility: 'public', provenance: 'seed' });
+    status(2, { agent_id: 'seed-bot', name: 'Seed Bot' });
+    status(1, { agent_id: 'team-only', name: 'Team Only' });
+    await humanEvents();
+
+    for (const r of [await replay(), await replay('?visibility=public')]) {
+      const modes = Object.fromEntries(
+        r.items.filter((i) => i.source_type === 'bot_profile').map((i) => [i.bot_id, i.provenance_mode]),
+      );
+      expect(modes).toEqual({ 'live-bot': 'live', 'synthetic-bot': 'synthetic', 'seed-bot': 'synthetic' });
+      for (const item of r.items) expect(item).not.toHaveProperty('related_event_ids');
+    }
+    const r = await replay();
+    expect(r.items.find((i) => i.source_type === 'team_status' && i.bot_id === 'seed-bot')?.provenance_mode).toBe('synthetic');
+    expect(r.items.find((i) => i.source_type === 'team_status' && i.bot_id === 'team-only')?.provenance_mode).toBe('live');
+    expect(r.items.filter((i) => i.actor_kind === 'human').every((i) => i.provenance_mode === 'live')).toBe(true);
+  });
+
+  it('performs no database writes for any digest or replay GET', async () => {
+    profile(3, { visibility: 'public' });
+    profile(24 * 91, { bot_id: 'expired-bot', name: 'Expired Bot' });
+    status(2);
+    await humanEvents();
+    const digest = await import('./digest/route');
+    const sqlite = await db();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    const snapshot = () => {
+      const tables = sqlite.prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+      ).all() as { name: string }[];
+      return Object.fromEntries(tables.map(({ name }) => {
+        const rows = sqlite.prepare('SELECT * FROM "' + name.replace(/"/g, '""') + '"').all();
+        return [name, { count: rows.length, rows }];
+      }));
+    };
+    const before = snapshot();
+    const changes = sqlite.prepare('SELECT total_changes() AS n').get();
+    const schemaBefore = sqlite.prepare('SELECT type, name, sql FROM sqlite_master ORDER BY type, name').all();
+
+    const headers = { 'x-brain-map-key': READ_KEY };
+    const queries = ['', '?visibility=public', '?visibility=private', '?window=invalid'];
+    sqlite.pragma('query_only = ON');
+    try {
+      for (const query of queries) {
+        const responses = [
+          await digest.GET(new Request('http://localhost/api/bots/digest' + query, { headers })),
+          await route.GET(new Request('http://localhost/api/bots/replay' + query, { headers })),
+          await one('demo-builder', query),
+        ];
+        for (const response of responses) {
+          expect(response.status).toBe(query === '?window=invalid' ? 400 : 200);
+          expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+        }
+      }
+      expect((await one('missing-bot', '?visibility=public')).status).toBe(404);
+      for (const response of [
+        await digest.GET(new Request('http://localhost/api/bots/digest')),
+        await route.GET(new Request('http://localhost/api/bots/replay')),
+        await one('demo-builder', '', {}),
+      ]) {
+        expect(response.status).toBe(401);
+        expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+      }
+    } finally {
+      sqlite.pragma('query_only = OFF');
+    }
+    expect(snapshot()).toEqual(before);
+    expect(sqlite.prepare('SELECT total_changes() AS n').get()).toEqual(changes);
+    expect(sqlite.prepare('SELECT type, name, sql FROM sqlite_master ORDER BY type, name').all()).toEqual(schemaBefore);
+    expect(sqlite.prepare("SELECT COUNT(*) AS n FROM bot_profile_records WHERE bot_id = 'expired-bot'").get()).toEqual({ n: 1 });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it.each(['heartbeat', 'digest', 'replay'].flatMap((id) => [
+    id, id.toUpperCase(), id[0].toUpperCase() + id.slice(1), ' ' + id.toUpperCase() + ' ',
+  ]))('rejects reserved identifier %j for creation and replay lookup', async (id) => {
+    const body = { bot_id: id, name: 'Reserved Bot', lane: 'builder' };
+    expect(schema.isReservedBotId(id)).toBe(true);
+    expect(schema.isBotId(id)).toBe(false);
+    expect(schema.validateBotHeartbeat(body).ok).toBe(false);
+    expect(schema.validateStoredBotProfile(body).ok).toBe(false);
+    expect((await one(id)).status).toBe(400);
+    expect((await one(id, '?visibility=public')).status).toBe(400);
+    expect((await get('?bot_id=' + encodeURIComponent(id))).status).toBe(400);
+  });
+
 });

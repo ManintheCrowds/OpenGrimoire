@@ -607,7 +607,7 @@ export const openApiDocument = {
     "/api/bots/replay": {
       "get": {
         "summary": "Read a provenance-backed Bestiary timeline",
-        "description": "Authenticated, strictly read-only replay. Defaults to 7d; maximum query range is 365 days. Profiles expire after 90 days; team status has no TTL. visibility=public excludes private records and all human decisions and autoresearch events. See docs/BOTS_INTAKE.md.",
+        "description": "Authenticated, strictly read-only replay. Defaults to 7d; maximum query range is 365 days. Profiles expire after 90 days; team status has no TTL. visibility=public includes only public profile records and excludes all team status, human decisions and autoresearch events. See docs/BOTS_INTAKE.md.",
         "security": [
           {
             "BrainMapKey": []
@@ -685,7 +685,7 @@ export const openApiDocument = {
         ],
         "responses": {
           "200": {
-            "description": "Chronological recorded events with provenance, retention gaps and truncation metadata"
+            "description": "Chronological recorded events with provenance, provenance_mode (live or synthetic), optional related_event_ids, retention gaps and truncation metadata"
           },
           "400": {
             "description": "Invalid query or bot identifier"
@@ -714,7 +714,7 @@ export const openApiDocument = {
     "/api/bots/{id}/replay": {
       "get": {
         "summary": "Read a provenance-backed Bestiary timeline for one bot",
-        "description": "Authenticated, strictly read-only replay. Defaults to 7d; maximum query range is 365 days. Profiles expire after 90 days; team status has no TTL. visibility=public excludes private records and all human decisions and autoresearch events. See docs/BOTS_INTAKE.md.",
+        "description": "Authenticated, strictly read-only replay. Defaults to 7d; maximum query range is 365 days. Profiles expire after 90 days; team status has no TTL. visibility=public includes only public profile records and excludes all team status, human decisions and autoresearch events. See docs/BOTS_INTAKE.md.",
         "security": [
           {
             "BrainMapKey": []
@@ -792,7 +792,7 @@ export const openApiDocument = {
         ],
         "responses": {
           "200": {
-            "description": "Chronological recorded events with provenance, retention gaps and truncation metadata"
+            "description": "Chronological recorded events with provenance, provenance_mode (live or synthetic), optional related_event_ids, retention gaps and truncation metadata"
           },
           "400": {
             "description": "Invalid query or bot identifier"

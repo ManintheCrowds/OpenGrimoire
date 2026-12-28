@@ -84,6 +84,38 @@ for (const c of cases) {
     await expect(slider).toHaveValue('3');
     const inspector = replay.getByTestId('bestiary-replay-inspector');
     await expect(inspector).toContainText('working-' + suffix);
+    const banner = replay.getByTestId('bestiary-replay-banner');
+    const previousAnchor = replay.getByRole('button', { name: 'Prev Anchor' });
+    const nextAnchor = replay.getByRole('button', { name: 'Next Anchor' });
+    await expect(banner).toHaveCount(0);
+    await expect(nextAnchor).toBeDisabled();
+    await expect(previousAnchor).toBeEnabled();
+
+    await previousAnchor.click();
+    await expect(slider).toHaveValue('2');
+    await expect(inspector).toContainText('Human decision anchor');
+    await expect(banner).toContainText(/REPLAYING · .+ CT/);
+    await expect(previousAnchor).toBeDisabled();
+    await expect(nextAnchor).toBeDisabled();
+    await expect(replay).toHaveAttribute('data-static', '');
+    await expect(page.getByTestId('bestiary-drawer')).toHaveAttribute('data-static', '');
+
+    await banner.getByRole('button', { name: 'Return to LIVE' }).click();
+    await expect(slider).toHaveValue('3');
+    await expect(banner).toHaveCount(0);
+    await expect(page.getByTestId('bestiary-drawer')).not.toHaveAttribute('data-static', '');
+    await expect(slider).toBeFocused();
+
+    await slider.press('Home');
+    await expect(previousAnchor).toBeDisabled();
+    await expect(nextAnchor).toBeEnabled();
+    await nextAnchor.click();
+    await expect(slider).toHaveValue('2');
+    await slider.press('Home');
+    await slider.press('Shift+ArrowRight');
+    await expect(slider).toHaveValue('2');
+    await banner.getByRole('button', { name: 'Return to LIVE' }).click();
+    await expect(slider).toHaveValue('3');
 
     await replay.getByRole('button', { name: 'Previous event' }).click();
     await expect(slider).toHaveValue('2');
@@ -155,7 +187,30 @@ for (const c of cases) {
       fs.mkdirSync(dir, { recursive: true });
       await replay.evaluate((element) => element.scrollIntoView({ block: 'start' }));
       await page.screenshot({ path: path.join(dir, 'bestiary-replay-' + c.name + '.png') });
+      await replay.locator('.bestiary-replay-scrubber').screenshot({
+        path: path.join(dir, 'bestiary-replay-controls-' + c.name + '.png'),
+      });
     }
+
+    await expect(replay.getByTestId('bestiary-replay-clamped')).toHaveCount(0);
+    await page.route('**/api/bots/' + bot + '/replay?**', async (route) => {
+      const url = new URL(route.request().url());
+      url.searchParams.delete('window');
+      url.searchParams.set('since', '1970-01-01T00:00:00.000Z');
+      const response = await route.fetch({ url: url.toString() });
+      await route.fulfill({ response });
+    });
+    await replay.getByLabel('Replay interval').selectOption('365d');
+    const clamped = replay.getByTestId('bestiary-replay-clamped');
+    await expect(clamped).toBeVisible();
+    await expect(clamped).toContainText('Requested start moved forward');
+    await expect(clamped).toContainText('365 days');
+    await expect(retention).toContainText('Retention gap');
+    await expect(retention).not.toContainText('Requested start moved forward');
+    await expect(replay).not.toContainText('This replay is truncated');
+    await expectAccessible(page);
+    expect(await replay.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+    await page.unroute('**/api/bots/' + bot + '/replay?**');
 
     await replay.getByLabel('Replay scope').selectOption('workspace');
     await expect(replay.getByRole('list', { name: 'Replay timeline events' })).toContainText('Replay Demo');
@@ -186,5 +241,8 @@ test('public replay hides human decisions and recovers from a loading error', as
   await expect(replay).toContainText('Public projection. Human decisions and internal details are hidden.');
   await expect(replay).not.toContainText('Waiting for a sample decision');
   await expect(replay).not.toContainText('Operator decision: clarification resolved');
+  await expect(replay.getByRole('button', { name: 'Prev Anchor' })).toBeDisabled();
+  await expect(replay.getByRole('button', { name: 'Next Anchor' })).toBeDisabled();
+  await expect(replay.getByTestId('bestiary-replay-inspector')).toContainText('Synthetic');
   await expectAccessible(page);
 });

@@ -58,10 +58,29 @@ jobs:
         working-directory: experiments/fastmcp-skills
         run: python -m pytest -q
 
+  noca-lite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install hash-locked NOCA Lite trial
+        working-directory: experiments/noca-lite
+        run: python -m pip install --require-hashes -r requirements.txt
+
+      - name: NOCA Lite read-only smoke tests
+        working-directory: experiments/noca-lite
+        run: python -m pytest -q
+
   # Branch protection requires a check context literally named "CI"
   # (job id), while the real work lives in verify-and-e2e.
   CI:
-    needs: [verify-and-e2e, fastmcp-skills]
+    needs: [verify-and-e2e, fastmcp-skills, noca-lite]
     runs-on: ubuntu-latest
     steps:
       - name: Protection check alias

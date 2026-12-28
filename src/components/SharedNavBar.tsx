@@ -20,6 +20,7 @@ const navGroups: { label: string; items: { href: string; label: string; testId?:
       { href: '/visualization', label: 'Data Constellations' },
       { href: '/wiki', label: 'LLM Wiki' },
       { href: '/capabilities', label: 'Capabilities' },
+      { href: '/admin/bestiary', label: 'Bestiary', testId: 'nav-link-bestiary' },
     ],
   },
   {
@@ -37,7 +38,7 @@ export default function SharedNavBar() {
       aria-label="Main navigation"
     >
       {navGroups.map((group) => (
-        <div key={group.label} className="flex items-center gap-2">
+        <div key={group.label} className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2">
           <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-600">{group.label}</span>
           {group.items.map(({ href, label, testId }) => {
             const isActive =

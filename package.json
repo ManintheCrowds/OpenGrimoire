@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "engines": {
-    "node": ">=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1 <27"
+    "node": ">=22.24.0 <23 || >=24.24.0 <25 || >=26.15.1 <27"
   },
   "scripts": {
     "dev": "node scripts/serve.mjs dev -p 3001",
@@ -33,7 +33,10 @@
     "test:e2e:visual": "cross-env PLAYWRIGHT_VISUAL_BASELINES=1 percy exec -- npx playwright test e2e/visual-baselines-og-gui-06.spec.ts",
     "test:e2e:ui": "playwright test --ui",
     "test:maestro": "maestro test e2e/maestro/smoke_web.yaml",
+    "graph:build": "node scripts/build-brain-map.mjs",
+    "graph:build:sample": "node scripts/build-brain-map.mjs --sample --out public/brain-map-graph.json --generated 2026-12-23T15:00:00Z",
     "alignment:cli": "node scripts/alignment-context-cli.mjs",
+    "mcp:opengrimoire": "node scripts/mcp-opengrimoire/server.mjs",
     "study:export": "node scripts/study-export.mjs",
     "db:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio"

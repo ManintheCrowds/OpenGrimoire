@@ -19,7 +19,7 @@
 
 1. **Prerequisites**
    ```bash
-   # Check Node.js version (required: 22.23.4, see .nvmrc)
+   # Check Node.js version (required: 22.24.0, see .nvmrc)
    node --version
    
    # Check npm version
@@ -914,7 +914,7 @@ Operator **`/admin/*`** routes use a **signed HTTP-only cookie** after `POST /ap
 
 ```dockerfile
 # Dockerfile
-FROM node:22.23.4-alpine AS base
+FROM node:22.24.0-alpine AS base
 
 # Install dependencies only when needed
 FROM base AS deps

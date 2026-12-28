@@ -14,7 +14,7 @@ This file provides guidance for AI assistants working in this repository.
 - **Data:** Static JSON — `public/brain-map-graph.json`, or gitignored `public/brain-map-graph.local.json` when present.
 - **API:** `GET /api/brain-map/graph` serves the graph (do not use bare `/brain-map-graph.json` URLs — blocked). **No database file required** for this path beyond static JSON.
 - **Agents:** [docs/AGENT_INTEGRATION.md](docs/AGENT_INTEGRATION.md).
-- **Regeneration:** `cd` into sibling **MiscRepos** (see [README.md](README.md)), then run `python .cursor/scripts/build_brain_map.py` with `CURSOR_STATE_DIR` / `CURSOR_STATE_DIRS` as documented in README.
+- **Regeneration:** `npm run graph:build` rebuilds the committed sample graph from `docs/sample-brain-map/`. Custom markdown trees: `npm run graph:build -- --source <dir>`. Sibling **MiscRepos** `python .cursor/scripts/build_brain_map.py` remains available for harness state / vault merges (see [README.md](README.md)).
 
 ## SQLite + operator session (alignment, survey, admin)
 

@@ -2,9 +2,9 @@
  * OG-GUI-06 — Percy visual baselines for Sync Session + admin moderation queue.
  * Run via `npm run test:e2e:visual` (wraps Playwright with `percy exec`).
  */
-import percySnapshot from '@percy/playwright';
 import { test, expect } from '@playwright/test';
 
+import { frozenPercySnapshot } from './helpers/agent-sprite-freeze';
 import { loginAsAdmin } from './helpers/admin-login';
 
 function minimalSurveyBody() {
@@ -37,7 +37,7 @@ test.describe('OG-GUI-06 Percy visual baselines', () => {
     await bootstrapOk;
     await expect(page.getByTestId('sync-session-form-container')).toBeVisible({ timeout: 15000 });
 
-    await percySnapshot(page, 'og-gui-06-operator-intake-attendee-step');
+    await frozenPercySnapshot(page, 'og-gui-06-operator-intake-attendee-step');
   });
 
   test('admin moderation queue with seeded row', async ({ page }) => {
@@ -58,6 +58,6 @@ test.describe('OG-GUI-06 Percy visual baselines', () => {
       timeout: 15000,
     });
 
-    await percySnapshot(page, 'og-gui-06-admin-moderation-queue');
+    await frozenPercySnapshot(page, 'og-gui-06-admin-moderation-queue');
   });
 });

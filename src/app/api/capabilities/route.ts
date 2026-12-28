@@ -294,6 +294,36 @@ const CAPABILITIES = {
         'ALIGNMENT_CONTEXT_API_SECRET required (503 when unset): x-alignment-context-key (x-dashboard-read-key is refused with 403). Append-only team status record (schema_version 1); source is set by the server; see docs/TEAM_COLLECTOR.md',
     },
     {
+      path: '/api/bots',
+      methods: ['GET'],
+      auth: 'BRAIN_MAP_SECRET required (503 when unset): x-brain-map-key or OpenGrimoire operator session cookie. Bot profiles joined with latest team status; see docs/BOTS_INTAKE.md',
+    },
+    {
+      path: '/api/bots/:id',
+      methods: ['GET'],
+      auth: 'BRAIN_MAP_SECRET required (503 when unset): x-brain-map-key or OpenGrimoire operator session cookie. One bot and recent history summaries',
+    },
+    {
+      path: '/api/bots/digest',
+      methods: ['GET'],
+      auth: 'BRAIN_MAP_SECRET required (503 when unset): x-brain-map-key or OpenGrimoire operator session cookie. Read-only digest of recorded changes; see docs/BOTS_INTAKE.md',
+    },
+    {
+      path: '/api/bots/replay',
+      methods: ['GET'],
+      auth: 'BRAIN_MAP_SECRET required (503 when unset): x-brain-map-key or OpenGrimoire operator session cookie. Read-only temporal replay with provenance; see docs/BOTS_INTAKE.md',
+    },
+    {
+      path: '/api/bots/:id/replay',
+      methods: ['GET'],
+      auth: 'BRAIN_MAP_SECRET required (503 when unset): x-brain-map-key or OpenGrimoire operator session cookie. Read-only temporal replay with provenance; see docs/BOTS_INTAKE.md',
+    },
+    {
+      path: '/api/bots/heartbeat',
+      methods: ['POST'],
+      auth: 'ALIGNMENT_CONTEXT_API_SECRET required (503 when unset): x-alignment-context-key. Append-only advisory bot profile; visibility defaults to private',
+    },
+    {
       path: '/api/auth/login',
       methods: ['POST'],
       auth: 'Body { password }; sets session cookie',

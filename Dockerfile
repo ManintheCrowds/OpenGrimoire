@@ -1,5 +1,5 @@
-# Keep this tag aligned with .nvmrc. 22.23.4 includes the CVE-2026-111497 fix.
-FROM node:22.23.4-alpine AS base
+# Keep this tag aligned with .nvmrc. 22.24.0 is the 2026-12-07 Node.js security release.
+FROM node:22.24.0-alpine AS base
 
 # Install dependencies only when needed
 FROM base AS deps

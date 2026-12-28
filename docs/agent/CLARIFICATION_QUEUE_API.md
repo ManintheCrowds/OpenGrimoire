@@ -28,6 +28,8 @@ Same gate as [`/api/alignment-context`](./ALIGNMENT_CONTEXT_API.md): `ALIGNMENT_
 - **POST body:** `{ question_spec, agent_metadata?, linked_node_id? }`
 - `question_spec` is a discriminated union: `kind` ∈ `single_choice` | `multi_choice` | `text` | `likert` (see Zod: `src/lib/clarification/schemas.ts`).
 - **PATCH body:** `{ resolution?, status? }` — for `status: "answered"`, `resolution` is required. For `status: "superseded"`, omit `resolution`.
+- **`agent_metadata.agent_id`** (optional): the asking bot, keyed by id because display names change. Same rules as team status (`isTeamAgentId`): lowercase slug or canonical lowercase UUID (`^[a-z0-9][a-z0-9-]{0,63}$`, whole-string lowercase `8-4-4-4-12` hex). Uppercase, braces, `urn:uuid:`, display names, hyphenated IPs, and high-entropy non-UUID tokens are rejected. A canonical lowercase UUID is accepted.
+- **`agent_metadata.advisory_only`** (optional boolean): the asking bot may label the question advisory. Omitting it is valid. A resolution is advisory either way — see the boundary below.
 
 ### Parking lot metadata (Sync Session Success)
 
@@ -68,9 +70,55 @@ There is **no `DELETE`** on clarification queue routes **by design**:
 
 To discard a mistaken request, use **`PATCH`** with `status: "superseded"` (optional empty resolution). If a future product requires **hard delete**, scope it to **admin session only** and document an ADR; do not expose blind `DELETE` to public API keys without a separate review.
 
-## Webhook (optional)
+## Advisory-only boundary
 
-When **`CLARIFICATION_WEBHOOK_URL`** is set, the server **POSTs** a JSON payload to that URL **after** a successful resolve (`status` `answered` or `superseded`). Delivery is **fire-and-forget** (failures are logged only). If **`CLARIFICATION_WEBHOOK_SECRET`** is set, the raw body is signed with **HMAC-SHA256** and sent as header **`X-OpenGrimoire-Signature: sha256=<hex>`**. Prefer **polling** `GET /api/clarification-requests/:id` for reliability; webhooks are a convenience for harness automation.
+An answer recorded in OpenGrimoire is **advisory**. Resolving an item in `/admin/clarification-queue` (or via `PATCH`) does **not** approve anything irreversible. Irreversible actions still need explicit approval in chat. The webhook payload always sets `advisory_only: true` so a receiver cannot treat delivery as that approval.
+
+## Webhook (optional, fail-closed)
+
+When **`CLARIFICATION_WEBHOOK_URL`** is set, the server **POSTs** after a successful resolve (`status` `answered` or `superseded`). `notifyClarificationResolved` is fire-and-forget so the HTTP handler stays non-blocking. `deliverClarificationWebhook` returns `{ delivered, status?, reason? }` for tests and other callers that need the outcome. Prefer **polling** `GET /api/clarification-requests/:id` when a missed delivery matters.
+
+Delivery is **fail-closed**:
+
+| Rule | Behavior |
+|------|----------|
+| URL unset or blank | No-op. Nothing is sent. |
+| URL set, secret missing | Refused. Unsigned webhooks are never sent. |
+| Scheme | `http:` or `https:` only. |
+| Userinfo | URLs with a username or password are refused. |
+| Host | The parsed hostname must be `127.0.0.1`, `localhost`, `::1`, or `[::1]`, unless **`CLARIFICATION_WEBHOOK_ALLOW_REMOTE=1`**. Other hosts (`127.0.0.2`, `localhost.`, public names) are refused. `true` does not enable remote delivery. Odd loopback spellings the URL parser canonicalizes to `127.0.0.1` (decimal, hex, octal IPv4) are delivered to that canonical URL. |
+| Redirects | Not followed (`redirect: error`), so a loopback receiver cannot bounce the POST to another host. |
+| Timeout | 5 seconds. Failure is a result, not a thrown exception. |
+| Logs | A reason code and, on HTTP errors, the status. No secret, payload, or question text. |
+
+### Payload
+
+```json
+{
+  "event": "clarification.resolved",
+  "advisory_only": true,
+  "id": "<item.id>",
+  "status": "answered",
+  "resolved_at": "<item.resolved_at>",
+  "agent_id": "<item.agent_metadata.agent_id or null>",
+  "linked_node_id": "<item.linked_node_id or null>",
+  "item": {}
+}
+```
+
+`item` is the stored clarification row. `advisory_only` on the envelope is always `true`, independent of `agent_metadata.advisory_only`.
+
+### Headers
+
+| Header | Value |
+|--------|--------|
+| `Content-Type` | `application/json` |
+| `User-Agent` | `OpenGrimoire/1.0` |
+| `X-OpenGrimoire-Event` | `clarification.resolved` |
+| `X-OpenGrimoire-Timestamp` | Unix seconds |
+| `X-OpenGrimoire-Signature` | `sha256=<hex>` HMAC-SHA256 of `${timestamp}.${rawBody}` using `CLARIFICATION_WEBHOOK_SECRET` |
+
+Verify with the timestamp header, not a signature of the body alone. Reject the request when the timestamp is missing, non-numeric, or more than **300 seconds** from the current time (replay window). Compare the hex digest in constant time. The 3-argument verifier still accepts the older body-only signature for existing callers; pass the timestamp to require the new scheme.
 
 ## Stable IDs
 

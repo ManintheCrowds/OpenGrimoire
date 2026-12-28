@@ -1,0 +1,58 @@
+[
+  {
+    "bot_id": "demo-builder",
+    "name": "Demo Builder",
+    "lane": "builder",
+    "current_work": "Building a sample feature",
+    "active_routines_count": 1,
+    "open_prs": [
+      {
+        "repo": "OpenGrimoire",
+        "number": 1,
+        "draft": true,
+        "ci_state": "success"
+      }
+    ],
+    "pending_approvals": [
+      {
+        "id": "demo-approval-1",
+        "kind": "pr_merge",
+        "summary": "Review sample change",
+        "target": {
+          "type": "github_pr",
+          "repo": "OpenGrimoire",
+          "number": 1
+        },
+        "created_at": "2026-01-01T00:00:00Z"
+      }
+    ],
+    "recent_trophies": [
+      {
+        "label": "Completed sample task",
+        "ref": {
+          "type": "none"
+        },
+        "completed_at": "2026-01-01T00:00:00Z"
+      }
+    ],
+    "skills": [
+      "testing"
+    ],
+    "handoff_targets": [
+      "demo-scout"
+    ],
+    "usage_hint": {
+      "tier": "low",
+      "runs_24h": 2
+    },
+    "sprite_ref": "/sprites/opengrimoire-agent/",
+    "visibility": "public"
+  },
+  {
+    "bot_id": "demo-scout",
+    "name": "Demo Scout",
+    "lane": "scout",
+    "current_work": null,
+    "sprite_ref": "sigil:scout"
+  }
+]

@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 
+import { frozenAgentSpriteScreenshot } from './helpers/agent-sprite-freeze';
+
 /**
  * Regression: the brain map svg used to collapse to 0px height inside the flex layout,
  * so the force graph "loaded" but nothing was visible. Serve a tiny fixture graph and
@@ -53,5 +55,5 @@ test('brain map draws nodes inside the visible graph area with name labels', asy
   await expect(svg.locator('text', { hasText: /^OpenGrimoire$/ })).toHaveCount(1);
   await expect(svg.locator('text', { hasText: /^latest$/ })).toHaveCount(1);
 
-  await page.screenshot({ path: 'test-results/brain-map-graph-visible.png', fullPage: false });
+  await frozenAgentSpriteScreenshot(page, { path: 'test-results/brain-map-graph-visible.png', fullPage: false });
 });

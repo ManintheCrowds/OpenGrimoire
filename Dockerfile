@@ -1,5 +1,5 @@
-# Keep this tag aligned with .nvmrc. 22.23.4 includes the CVE-2026-111497 fix.
-FROM node:22.23.4-alpine AS base
+# Keep this tag aligned with .nvmrc. 22.24.0 is the 2026-12-07 Node.js security release.
+FROM node:22.24.0-alpine AS base
 
 # Install dependencies only when needed
 FROM base AS deps
@@ -38,11 +38,19 @@ RUN adduser --system --uid 1001 nextjs
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+# Loopback-by-default launcher (see scripts/lib/bind-host.mjs).
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/serve.mjs ./scripts/serve.mjs
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/lib/bind-host.mjs ./scripts/lib/bind-host.mjs
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/lib/bound-address.mjs ./scripts/lib/bound-address.mjs
 
 USER nextjs
 
 EXPOSE 3000
 ENV PORT 3000
-ENV HOSTNAME "0.0.0.0"
+# Inside a container the server must listen on all interfaces so the published port reaches
+# it. That is a deliberate non-loopback bind, so opt in explicitly; the launcher logs a warning.
+# docker-compose.yml publishes the port on the host's 127.0.0.1 only unless you change it.
+ENV OPENGRIMOIRE_HOST "0.0.0.0"
+ENV OPENGRIMOIRE_ALLOW_NONLOOPBACK "1"
 
-CMD ["node", "server.js"] 
+CMD ["node", "scripts/serve.mjs", "standalone"] 

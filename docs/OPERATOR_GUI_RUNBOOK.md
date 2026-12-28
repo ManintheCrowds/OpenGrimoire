@@ -29,7 +29,8 @@
 | Symptom | Check |
 |---------|--------|
 | Empty graph | `public/brain-map-graph*.json` exists? Builder env vars set? See README. |
-| 401 on graph API | `BRAIN_MAP_SECRET` set → need `x-brain-map-key` or `NEXT_PUBLIC_BRAIN_MAP_SECRET` in UI config per [security/NEXT_PUBLIC_AND_SECRETS.md](./security/NEXT_PUBLIC_AND_SECRETS.md). |
+| 503 on graph API | `BRAIN_MAP_SECRET` is unset on the server. Set it in `.env.local` (or your vault-fed environment); the graph never serves without it. |
+| 401 on graph API | Agents: send `x-brain-map-key`. Browser UI: sign in at `/login` (operator session). No key goes in the browser bundle; see [security/NEXT_PUBLIC_AND_SECRETS.md](./security/NEXT_PUBLIC_AND_SECRETS.md). |
 | 503 alignment | `ALIGNMENT_CONTEXT_API_SECRET` missing in production, or local flag not set for dev. |
 | Admin redirects to login | No valid session cookie — sign in at `/login` (`OPENGRIMOIRE_SESSION_SECRET` + operator password env). |
 

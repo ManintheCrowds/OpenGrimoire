@@ -16,7 +16,8 @@ export type AccessDenialReason =
   | 'missing_header'
   | 'invalid_secret'
   | 'misconfigured'
-  | 'session_required';
+  | 'session_required'
+  | 'read_key_forbidden';
 
 const invalidSecretCooldown = new Map<string, number>();
 

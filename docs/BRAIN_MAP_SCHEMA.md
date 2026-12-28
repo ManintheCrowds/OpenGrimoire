@@ -1,6 +1,6 @@
 # Brain map / context graph JSON schema
 
-This document describes the payload returned by `GET /api/brain-map/graph`. The API prefers **`public/brain-map-graph.local.json`** when that file exists (personal or vault-inclusive builds; gitignored by default), otherwise **`public/brain-map-graph.json`**. The file is produced by **`MiscRepos/.cursor/scripts/build_brain_map.py`** (sibling repo; legacy docs may say `portfolio-harness/.cursor/...` for the same script) or by `BRAIN_MAP_OUTPUT` / trustgraph merge steps—see [OPENGRIMOIRE_SYSTEMS_INVENTORY.md](./OPENGRIMOIRE_SYSTEMS_INVENTORY.md) and [GitHub `README-WORKSPACE.md`](../../README-WORKSPACE.md).
+This document describes the payload returned by `GET /api/brain-map/graph`. The API prefers **`public/brain-map-graph.local.json`** when that file exists (personal or vault-inclusive builds; gitignored by default), otherwise **`public/brain-map-graph.json`**. A fresh clone ships a sample graph built by in-tree **`npm run graph:build`** (`scripts/build-brain-map.mjs`) from `docs/sample-brain-map/`. Harness state and vault merges can still be produced by **`MiscRepos/.cursor/scripts/build_brain_map.py`** (sibling repo; legacy docs may say `portfolio-harness/.cursor/...` for the same script) or by `BRAIN_MAP_OUTPUT` / trustgraph merge steps—see [OPENGRIMOIRE_SYSTEMS_INVENTORY.md](./OPENGRIMOIRE_SYSTEMS_INVENTORY.md) and [GitHub `README-WORKSPACE.md`](../../README-WORKSPACE.md).
 
 ## Top-level object
 
@@ -62,9 +62,9 @@ The builder emits `id`, `group`, `accessCount`, `path`, **`layer`**, **`provenan
 - Route: [`src/app/api/brain-map/graph/route.ts`](../src/app/api/brain-map/graph/route.ts)
 - Reads **`public/brain-map-graph.local.json` first** if present, else `public/brain-map-graph.json`.
 - **Do not** load graph JSON from static URLs `/brain-map-graph.json` or `/brain-map-graph.local.json` — middleware returns **404**; use **`GET /api/brain-map/graph`** only (see [AGENT_INTEGRATION.md](./AGENT_INTEGRATION.md)).
-- If `BRAIN_MAP_SECRET` is set, clients must send header `x-brain-map-key` with that value; otherwise 401.
-- The UI may read a matching value from `NEXT_PUBLIC_BRAIN_MAP_SECRET`, which is **exposed in the browser bundle** — see [security/NEXT_PUBLIC_AND_SECRETS.md](./security/NEXT_PUBLIC_AND_SECRETS.md).
-- Response `Cache-Control: no-store`.
+- `BRAIN_MAP_SECRET` must be set on the server; when it is unset the route answers 503 (fail closed). Clients send header `x-brain-map-key` with that value (never a query string) or an operator session cookie; otherwise 401.
+- The UI authenticates with the operator session cookie. `NEXT_PUBLIC_BRAIN_MAP_SECRET` is no longer read — see [security/NEXT_PUBLIC_AND_SECRETS.md](./security/NEXT_PUBLIC_AND_SECRETS.md).
+- Response `Cache-Control: private, max-age=0, must-revalidate` (authenticated data; the ETag still revalidates).
 
 ## Backward compatibility
 

@@ -17,10 +17,9 @@ When `ALIGNMENT_CONTEXT_API_SECRET` is set, all public routes below require head
 
 | Condition | Response |
 |-----------|----------|
-| `NODE_ENV=production` and secret missing/blank | **503** `Misconfigured` |
+| Secret missing/blank, any `NODE_ENV` | **503** `Misconfigured` (fail closed; `ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL` is no longer read) |
 | Secret set, wrong/missing header | **401** `Unauthorized` |
-| Secret unset, `ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL=true`, not production | Open (trusted local dev only) |
-| Secret unset, insecure flag not true, not production | **503** — set `ALIGNMENT_CONTEXT_API_SECRET` or allow-flag for local dev ([AGENT_INTEGRATION.md](../AGENT_INTEGRATION.md)) |
+| Secret set, matching `x-alignment-context-key` header | Allowed. A key in the query string is ignored. |
 
 ## Admin UI (session)
 

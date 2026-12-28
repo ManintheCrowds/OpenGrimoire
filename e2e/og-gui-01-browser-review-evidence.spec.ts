@@ -7,6 +7,7 @@ import type { Page } from '@playwright/test';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import { frozenAgentSpriteScreenshot } from './helpers/agent-sprite-freeze';
 import { loginAsAdmin } from './helpers/admin-login';
 
 const OUT_DIR = path.join(process.cwd(), 'docs', 'audit', 'evidence', 'og-gui-01');
@@ -41,7 +42,7 @@ test.describe('OG-GUI-01 evidence', () => {
     const dump = wireDiagnostics(page);
     await page.goto('/survey');
     await expect(page).toHaveURL(/\/operator-intake/, { timeout: 15000 });
-    await page.screenshot({ path: path.join(OUT_DIR, '02-survey-redirect-operator-intake.png'), fullPage: true });
+    await frozenAgentSpriteScreenshot(page, { path: path.join(OUT_DIR, '02-survey-redirect-operator-intake.png'), fullPage: true });
     await dump('02');
   });
 
@@ -91,7 +92,7 @@ test.describe('OG-GUI-01 evidence', () => {
       page.getByTestId('success-step').or(page.locator('.message-error'))
     ).toBeVisible({ timeout: 15000 });
 
-    await page.screenshot({ path: path.join(OUT_DIR, '01-operator-intake-after-submit.png'), fullPage: true });
+    await frozenAgentSpriteScreenshot(page, { path: path.join(OUT_DIR, '01-operator-intake-after-submit.png'), fullPage: true });
     await dump('01');
   });
 
@@ -102,7 +103,7 @@ test.describe('OG-GUI-01 evidence', () => {
     await expect(page.getByRole('heading', { name: /Response Moderation Queue/i })).toBeVisible({
       timeout: 20000,
     });
-    await page.screenshot({ path: path.join(OUT_DIR, '03-admin-moderation-panel.png'), fullPage: true });
+    await frozenAgentSpriteScreenshot(page, { path: path.join(OUT_DIR, '03-admin-moderation-panel.png'), fullPage: true });
     await dump('03');
   });
 });

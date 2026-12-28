@@ -5,7 +5,8 @@ services:
   opengrimoire:
     build: .
     ports:
-      - "3000:3000"
+      # Host-side loopback by default. Set OPENGRIMOIRE_PUBLISH_HOST=0.0.0.0 to expose it deliberately.
+      - "${OPENGRIMOIRE_PUBLISH_HOST:-127.0.0.1}:3000:3000"
     volumes:
       - opengrimoire-data:/data
     environment:

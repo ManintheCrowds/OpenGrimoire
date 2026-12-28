@@ -10,8 +10,8 @@
 | Variable | Agent use |
 |----------|-----------|
 | `OPENGRIMOIRE_BASE_URL` | HTTP origin for this app (CLI defaults to `http://localhost:3001`). Canonical name — see [AGENT_INTEGRATION.md](../AGENT_INTEGRATION.md). |
-| `ALIGNMENT_CONTEXT_API_SECRET` | When set on **server**, every public alignment request needs matching header (below). |
-| `ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL` | `true` only for **trusted local** dev without secret — **never** production. |
+| `ALIGNMENT_CONTEXT_API_SECRET` | Required on the **server** (503 otherwise); every public alignment request needs the matching header (below). |
+| `ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL` | **Removed.** No longer read; the gate fails closed without `ALIGNMENT_CONTEXT_API_SECRET`. |
 
 ---
 

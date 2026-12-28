@@ -17,8 +17,8 @@ Harness profiles are first-class local objects used to align **external harness 
 - `GET /api/harness-profiles/:id` — profile by id (operator session or alignment key).
 - `PATCH /api/harness-profiles/:id` — update profile (operator/alignment auth).
 - `DELETE /api/harness-profiles/:id` — delete profile (operator/alignment auth).
-- `GET /api/harness-profiles/select` — resolve default/selected profile for Sync Session start.
-- `POST /api/harness-profiles/select` — validate explicit selected profile id.
+- `GET /api/harness-profiles/select` — resolve default/selected profile for Sync Session start. Requires an operator session or `x-alignment-context-key` (same gate as the other harness-profile routes); anonymous Sync Session visitors don't see the profile picker.
+- `POST /api/harness-profiles/select` — validate explicit selected profile id. Same gate.
 - `GET /api/harness-profiles/openharness` — OpenHarness-oriented integration bundle (optionally resolve selected profile by `surveyResponseId`).
 
 ## Import/export location

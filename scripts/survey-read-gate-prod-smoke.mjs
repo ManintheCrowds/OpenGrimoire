@@ -79,7 +79,7 @@ function runBuild() {
  */
 function startNext(extra, port) {
   const env = { ...BASE_PROD, ...extra };
-  const child = spawn(process.execPath, [nextCli, 'start', '-p', port], {
+  const child = spawn(process.execPath, [nextCli, 'start', '-H', '127.0.0.1', '-p', port], {
     cwd: root,
     env,
     stdio: ['ignore', 'pipe', 'pipe'],

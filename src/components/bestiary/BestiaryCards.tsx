@@ -3,6 +3,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { BotEntry } from '@/lib/bots/view';
 import { BestiaryLaneBadge, BestiarySprite, LaneSigil } from './BestiarySprite';
+import { BestiaryReplay } from './BestiaryReplay';
 import {
   attentionDetails,
   cardFreshnessText,
@@ -422,6 +423,7 @@ function FullDetails({
         ) : (
           <Empty>No history</Empty>
         )}
+        <BestiaryReplay key={bot.bot_id} botId={bot.bot_id} />
       </section>
 
       <p className="bestiary-muted bestiary-mono">Profile reported by shared key.</p>
@@ -469,7 +471,7 @@ export function FolioDrawer({
       if (event.key !== 'Tab' || !dialogRef.current) return;
       const focusable = Array.from(
         dialogRef.current.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
         ),
       ).filter((el) => el.getClientRects().length > 0);
       if (focusable.length === 0) {
@@ -565,9 +567,12 @@ export function FolioDrawer({
           ) : null}
         </div>
         {!bot ? null : isPublicBot(bot) ? (
-          <p className="bestiary-muted bestiary-section">
-            Public projection. Team status details, approvals, and other internal profile fields are hidden.
-          </p>
+          <section className="bestiary-section">
+            <p className="bestiary-muted">
+              Public projection. Team status details, approvals, and other internal profile fields are hidden.
+            </p>
+            <BestiaryReplay key={bot.bot_id} botId={bot.bot_id} isPublic />
+          </section>
         ) : loading || error ? null : (
           <FullDetails bot={bot} history={history} onSelect={onSelect} />
         )}

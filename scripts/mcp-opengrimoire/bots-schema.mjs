@@ -12,7 +12,7 @@ export const BOTS_HEARTBEAT_SCHEMA = {
       "not": {
         "const": "heartbeat"
       },
-      "description": "Existing team agent_id; checked by scanTeamAgentId. The reserved id heartbeat is rejected case-insensitively."
+      "description": "Existing team agent_id; checked by scanTeamAgentId. The reserved ids heartbeat, digest and replay are rejected case-insensitively."
     },
     "name": {
       "type": "string",
@@ -285,7 +285,7 @@ export const BOTS_HEARTBEAT_SCHEMA = {
         "not": {
           "const": "heartbeat"
         },
-        "description": "Existing team agent_id; checked by scanTeamAgentId. The reserved id heartbeat is rejected case-insensitively."
+        "description": "Existing team agent_id; checked by scanTeamAgentId. The reserved ids heartbeat, digest and replay are rejected case-insensitively."
       },
       "maxItems": 20
     },

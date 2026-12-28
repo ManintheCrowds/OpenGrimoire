@@ -51,8 +51,8 @@ profile; a subsequent heartbeat must still request public visibility explicitly.
 created before this restriction already contains a public latest snapshot for that bot, releasing
 the restriction makes that existing snapshot public again.
 
-The identifier `heartbeat` is reserved, case-insensitively, because it collides with
-`/api/bots/heartbeat`. It is rejected with 400 `invalid_agent_id`.
+The identifiers `heartbeat`, `digest` and `replay` are reserved, case-insensitively, because they
+collide with static routes under `/api/bots`. They are rejected with 400 `invalid_agent_id`.
 
 ## Write rate limits
 
@@ -152,9 +152,12 @@ Times are displayed in America/Chicago (CT).
 currently public, non-personal bots and only records made while those bots were public. It omits
 tasks, approvals, blockers, trophies, and other internal details.
 
-If a pre-existing bot has the identifier `digest`, a request to this path without parameters, or
-with only `visibility=public`, still returns that bot's detail view. Add `window` or `since` to
-request the digest.
+Digest reads cover at most the last **90 days**. An earlier `since` is clamped to that boundary;
+`interval.since_clamped` and `interval.retention_gap` report the clamp, and
+`interval.requested_since` preserves the requested start. Each history query reads at most 1,000
+rows, keeping the newest records. If a row limit is reached, `truncated` and `coverage.truncated`
+are true. Every digest GET, including one without parameters, is read-only and does not prune
+expired profiles.
 
 The `/admin/bestiary` panel stores only a visit timestamp in browser-local storage. The first
 successful visit establishes that timestamp and shows the last day. **Mark checked now** saves the
@@ -169,7 +172,8 @@ retention prune.
 
 Profiles are retained for **90 days** from server `received_at`. A record exactly 90 days old is
 kept; anything older is deleted, including a bot's latest profile. Pruning runs automatically before
-every valid heartbeat write and every bot read. An operator can also run it manually:
+every valid heartbeat write and every current bot read. Digest and replay reads ignore expired
+profiles without deleting them. An operator can also run it manually:
 
 ```bash
 node scripts/bots-storage.mjs prune

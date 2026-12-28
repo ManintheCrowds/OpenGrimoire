@@ -1,12 +1,13 @@
 import { z } from 'zod';
 import {
-  listBotProfilesForDigest,
+  botProfileRetentionCutoff,
   listPersonalBotIds,
-  listRetainedBotProfilesForDigest,
+  readBotProfilesForDigest,
   type BotProfileRecord,
 } from '@/lib/storage/repositories/bot-profiles';
-import { listTeamStatusForDigest } from '@/lib/storage/repositories/team-status';
+import { readTeamStatusForDigest } from '@/lib/storage/repositories/team-status';
 import type { TeamStatusRecord } from '@/lib/team/schema';
+import { HISTORY_SCAN_LIMIT } from '@/lib/storage/history-bounds';
 import { buildDigest } from './digest';
 import type { Digest, DigestWindow } from './digest-format';
 import { isBotId, type BotErrorClass, type BotProfile } from './schema';
@@ -188,23 +189,46 @@ export function publicDigestInput(
 
 export function getDigest(query: DigestQuery, now: Date = new Date()): Digest {
   const until = now.toISOString();
-  const team = listTeamStatusForDigest(query.since, until);
-  if (query.visibility === 'public') {
-    const safe = publicDigestInput(listRetainedBotProfilesForDigest(now), team, listPersonalBotIds());
-    return buildDigest({ ...safe, since: query.since, now, window: query.window, projection: 'public' });
-  }
+  const cutoff = botProfileRetentionCutoff(now);
+  const clamped = Date.parse(query.since) < Date.parse(cutoff);
+  const since = clamped ? cutoff : query.since;
+  const publicOnly = query.visibility === 'public';
+  const teamPage = readTeamStatusForDigest(query.since, until, publicOnly);
+  const profilePage = readBotProfilesForDigest(query.since, now, publicOnly);
+  const truncated = teamPage.truncated || profilePage.truncated;
 
-  let profiles = listBotProfilesForDigest(query.since, now);
-  let statuses = team;
-  if (query.visibility === 'private') {
-    const personal = listPersonalBotIds();
-    const groups = group(profiles, (p) => p.bot_id);
-    const isPrivate = (id: string) => {
-      const latest = latestProfile(groups.get(id) ?? []);
-      return personal.has(id) || !latest || !publishable(latest.profile);
-    };
-    profiles = profiles.filter((p) => isPrivate(p.bot_id));
-    statuses = statuses.filter((t) => isPrivate(t.agent_id));
+  let digest: Digest;
+  if (publicOnly) {
+    const safe = publicDigestInput(profilePage.records, teamPage.records, listPersonalBotIds());
+    digest = buildDigest({ ...safe, since, now, window: query.window, projection: 'public' });
+  } else {
+    let profiles = profilePage.records;
+    let statuses = teamPage.records;
+    if (query.visibility === 'private') {
+      const personal = listPersonalBotIds();
+      const groups = group(profiles, (p) => p.bot_id);
+      const isPrivate = (id: string) => {
+        const latest = latestProfile(groups.get(id) ?? []);
+        return personal.has(id) || !latest || !publishable(latest.profile);
+      };
+      profiles = profiles.filter((p) => isPrivate(p.bot_id));
+      statuses = statuses.filter((t) => isPrivate(t.agent_id));
+    }
+    digest = buildDigest({ profiles, team: statuses, since, now, window: query.window });
   }
-  return buildDigest({ profiles, team: statuses, since: query.since, now, window: query.window });
+  return {
+    ...digest,
+    interval: {
+      ...digest.interval,
+      retention_gap: digest.interval.retention_gap || clamped,
+      since_clamped: clamped,
+      requested_since: query.since,
+    },
+    truncated: digest.truncated || truncated,
+    coverage: {
+      ...digest.coverage,
+      truncated,
+      row_limit: HISTORY_SCAN_LIMIT,
+    },
+  };
 }

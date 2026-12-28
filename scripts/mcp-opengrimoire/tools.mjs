@@ -336,7 +336,7 @@ export async function callTool(name, rawArgs, ctx) {
       }
       const idCheck = validatePathId(args.id);
       if (!idCheck.ok) return toolError(idCheck.reason);
-      if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(idCheck.id) || idCheck.id.toLowerCase() === 'heartbeat') {
+      if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(idCheck.id) || ['heartbeat', 'digest', 'replay'].includes(idCheck.id.toLowerCase())) {
         return toolError('invalid_agent_id');
       }
       return send('brain-map', 'GET', `/api/bots/${idCheck.encoded}`);

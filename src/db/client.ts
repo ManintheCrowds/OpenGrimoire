@@ -234,6 +234,8 @@ function runBootstrap(sqlite: Database.Database) {
       received_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_team_status_records_agent_seq ON team_status_records(agent_id, seq DESC);
+    CREATE INDEX IF NOT EXISTS idx_team_status_records_received ON team_status_records(received_at, seq);
+    CREATE INDEX IF NOT EXISTS idx_team_status_records_agent_received ON team_status_records(agent_id, received_at, seq);
     CREATE TRIGGER IF NOT EXISTS team_status_records_no_update
       BEFORE UPDATE ON team_status_records
       BEGIN SELECT RAISE(ABORT, 'team_status_records is append-only'); END;
@@ -274,6 +276,8 @@ function runBootstrap(sqlite: Database.Database) {
     );
     CREATE INDEX IF NOT EXISTS idx_bot_profile_records_bot_seq ON bot_profile_records(bot_id, seq DESC);
     CREATE INDEX IF NOT EXISTS idx_bot_profile_records_received ON bot_profile_records(received_at);
+    CREATE INDEX IF NOT EXISTS idx_bot_profile_records_received_seq ON bot_profile_records(received_at, seq);
+    CREATE INDEX IF NOT EXISTS idx_bot_profile_records_bot_received ON bot_profile_records(bot_id, received_at, seq);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_bot_profile_records_heartbeat
       ON bot_profile_records(bot_id, heartbeat_id) WHERE heartbeat_id IS NOT NULL;
     -- Exists only inside a retention transaction; holds the cutoff for that prune.
@@ -330,9 +334,21 @@ function runBootstrap(sqlite: Database.Database) {
         BEGIN
           INSERT OR IGNORE INTO bot_personal_classifications (bot_id) VALUES (NEW.bot_id);
         END;
+    `);
+  }).immediate();
+
+  // Replace the original trigger so existing databases also reject the newer reserved route names.
+  sqlite.transaction(() => {
+    const trigger = sqlite
+      .prepare("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'bot_profile_records_reserved_id'")
+      .get() as { sql: string } | undefined;
+    if (trigger && !trigger.sql.includes("'replay'")) {
+      sqlite.exec('DROP TRIGGER bot_profile_records_reserved_id');
+    }
+    sqlite.exec(`
       CREATE TRIGGER IF NOT EXISTS bot_profile_records_reserved_id
         BEFORE INSERT ON bot_profile_records
-        WHEN lower(NEW.bot_id) = 'heartbeat'
+        WHEN lower(NEW.bot_id) IN ('heartbeat', 'digest', 'replay')
         BEGIN SELECT RAISE(ABORT, 'reserved bot id'); END;
     `);
   }).immediate();

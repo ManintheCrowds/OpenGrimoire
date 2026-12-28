@@ -63,7 +63,7 @@ describe('team status repository', () => {
   it('is append-only: the module exports no update or delete path', async () => {
     const { repo } = await load();
     const names = Object.keys(repo);
-    expect(names.sort()).toEqual(['appendTeamStatusRecord', 'listLatestTeamStatus', 'listTeamStatusForDigest', 'listTeamStatusHistory']);
+    expect(names.sort()).toEqual(['appendTeamStatusRecord', 'listLatestTeamStatus', 'listTeamStatusForDigest', 'listTeamStatusHistory', 'readTeamStatusBaselines', 'readTeamStatusForDigest', 'readTeamStatusHistory']);
     expect(names.some((n) => /update|delete|remove|purge|clear|edit/i.test(n))).toBe(false);
   });
 

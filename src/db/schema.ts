@@ -277,6 +277,8 @@ export const botProfileRecords = sqliteTable(
   (t) => [
     index('idx_bot_profile_records_bot_seq').on(t.botId, sql`${t.seq} DESC`),
     index('idx_bot_profile_records_received').on(t.receivedAt),
+    index('idx_bot_profile_records_received_seq').on(t.receivedAt, t.seq),
+    index('idx_bot_profile_records_bot_received').on(t.botId, t.receivedAt, t.seq),
   ]
 );
 

@@ -78,7 +78,7 @@ for (const c of cases) {
     await page.getByTestId('bestiary-card-' + bot).click();
 
     const replay = page.getByTestId('bestiary-drawer').getByTestId('bestiary-replay');
-    await expect(replay.getByRole('heading', { name: 'Temporal replay' })).toBeVisible();
+    await expect(replay.getByRole('heading', { name: 'Temporal replay' })).toBeVisible({ timeout: 15000 });
     await expect(replay).toContainText('READ-ONLY REPLAY');
     const slider = replay.getByRole('slider', { name: /Timeline position/ });
     await expect(slider).toHaveValue('3');

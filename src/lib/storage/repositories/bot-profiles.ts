@@ -299,8 +299,6 @@ export function readBotProfilesForDigest(
   const options: HistoryReadOptions = { since: effective, until: now.toISOString(), now, publicOnly };
   const records = readBotProfileHistory(options);
   const baselines = readBotProfileBaselines(options);
-  // A record exactly at the retention boundary is retained. When the caller asked for an earlier
-  // start, include those boundary records in the interval rather than treating them as a baseline.
   return mergeHistoryPages(baselines, records);
 }
 

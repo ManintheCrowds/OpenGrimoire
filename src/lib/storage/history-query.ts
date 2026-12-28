@@ -2,6 +2,7 @@
 import type Database from 'better-sqlite3';
 import {
   clampHistorySince,
+  daysBefore,
   historyLimit,
   publicHistoryFilter,
   type HistoryPage,
@@ -78,9 +79,23 @@ export function readBaselineRows<T>(
       ' UNION ALL' +
       ' SELECT (SELECT b.' + id + ' FROM ' + table + ' b WHERE b.' + id + ' > ids.id ORDER BY b.' + id + ' LIMIT 1)' +
       ' FROM ids WHERE ids.id IS NOT NULL' +
-      ' LIMIT ?' +
+      (options.publicOnly ? '' : ' LIMIT ?') +
       ') SELECT id FROM ids WHERE id IS NOT NULL';
-    params.push(limit + 1);
+    if (options.publicOnly) {
+      // Apply public eligibility before capping identifiers so private bots do not affect
+      // the public truncation flag.
+      const cutoff = daysBefore(options.now, 90);
+      ids +=
+        " AND EXISTS (SELECT 1 FROM bot_profile_records cur WHERE cur.seq = (" +
+        "SELECT c.seq FROM bot_profile_records c WHERE c.bot_id = ids.id" +
+        " AND c.received_at >= ? AND c.received_at <= ? ORDER BY c.seq DESC LIMIT 1)" +
+        " AND cur.visibility = 'public' AND cur.lane <> 'personal')" +
+        " AND NOT EXISTS (SELECT 1 FROM bot_personal_classifications pc WHERE pc.bot_id = ids.id)" +
+        " LIMIT ?";
+      params.push(cutoff, options.now.toISOString(), limit + 1);
+    } else {
+      params.push(limit + 1);
+    }
   }
 
   const conditions = ['t.received_at >= ?', 't.received_at <= ?'];

@@ -178,20 +178,27 @@ Unknown or repeated parameters are rejected.
 The timeline merges `bot_profile_records`, `team_status_records`, Sync Sessions, answered
 clarifications, intent-ledger alignment items and the tail of the autoresearch event log.
 Each item identifies its source type, source record, server time, actor kind and provenance.
+`provenance_mode` is `live` or `synthetic`. Profile records marked synthetic or seed are
+`synthetic`; unreadable profile records are also marked `synthetic` because their origin cannot
+be verified. Other events linked to a bot inherit the mode of its latest available profile at that
+time, and otherwise default to `live`. The optional `related_event_ids` field is reserved for
+future links between events and is currently omitted. Projected text has directional override and
+ASCII control characters removed, except for newlines and tabs.
 Human decisions are marked separately from agent activity. Per-bot replay includes only
 supplemental events explicitly linked to that bot; unlinked workspace events appear in the
 collection route. Alignment items reflect their latest stored version.
 
 Replay reads at most 365 days. Profile data is still limited to its existing **90-day** retention;
 team status has no TTL. `retention.gaps` identifies periods beyond profile retention and periods
-with no earlier profile records. Each source query is capped at 1,000 rows, and the response keeps
+with no earlier profile records. `interval.since_clamped` reports when an earlier requested start
+was moved forward to the 365-day limit. Each source query is capped at 1,000 rows, and the response keeps
 the newest items up to `limit`. `truncated` reports any omitted data. The autoresearch reader reads
 at most the last 256 KiB of its log and does not create placeholder events when the log is missing.
 
-`visibility=public` includes only currently public, non-personal bots and the profile and team
-status records made while they were public. Human decisions and autoresearch events have no public
-visibility setting and are excluded entirely from this projection. A per-bot public request for a
-private or missing bot returns 404.
+`visibility=public` includes only currently public, non-personal bots and their public,
+non-personal profile records. Team status, human decisions and autoresearch events are excluded
+entirely from this projection; these sources are not queried, and their source status is
+`excluded`. A per-bot public request for a private, personal or missing bot returns the same 404.
 
 Replay never prunes records, changes retention, or re-executes actions.
 

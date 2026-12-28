@@ -36,6 +36,8 @@ RUN adduser --system --uid 1001 nextjs
 
 # Copy built application
 COPY --from=builder /app/public ./public
+# Server-only brain-map data; served exclusively by the authenticated API.
+COPY --from=builder --chown=nextjs:nodejs /app/server-data/brain-map ./server-data/brain-map
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 # Loopback-by-default launcher (see scripts/lib/bind-host.mjs).

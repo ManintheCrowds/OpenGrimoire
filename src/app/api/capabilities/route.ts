@@ -29,10 +29,10 @@ const CAPABILITIES = {
     {
       id: 'opencompass_brain_map',
       summary:
-        'OpenGrimoire offline pipeline: ingest OpenCompass summary_*.csv and merge into public/brain-map-graph.local.json via trustgraph-local-repo scripts; no POST API on OpenGrimoire for this.',
+        'OpenGrimoire offline pipeline: ingest OpenCompass summary_*.csv and merge into server-data/brain-map/brain-map-graph.local.json via trustgraph-local-repo scripts; no POST API on OpenGrimoire for this.',
       ui_path: '/brain-map',
       api: 'GET /api/brain-map/graph',
-      data_source: 'public/brain-map-graph.local.json',
+      data_source: 'server-data/brain-map/brain-map-graph.local.json',
       refresh: 'manual_after_merge',
       reference_note:
         'See documentation.opencompass_brain_map_interop; refresh browser after file merge (no live SSE). Legacy path /context-atlas redirects to /brain-map.',

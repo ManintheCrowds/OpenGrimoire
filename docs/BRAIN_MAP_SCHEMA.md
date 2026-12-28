@@ -1,6 +1,6 @@
 # Brain map / context graph JSON schema
 
-This document describes the payload returned by `GET /api/brain-map/graph`. The API prefers **`public/brain-map-graph.local.json`** when that file exists (personal or vault-inclusive builds; gitignored by default), otherwise **`public/brain-map-graph.json`**. A fresh clone ships a sample graph built by in-tree **`npm run graph:build`** (`scripts/build-brain-map.mjs`) from `docs/sample-brain-map/`. Harness state and vault merges can still be produced by **`MiscRepos/.cursor/scripts/build_brain_map.py`** (sibling repo; legacy docs may say `portfolio-harness/.cursor/...` for the same script) or by `BRAIN_MAP_OUTPUT` / trustgraph merge steps—see [OPENGRIMOIRE_SYSTEMS_INVENTORY.md](./OPENGRIMOIRE_SYSTEMS_INVENTORY.md) and [GitHub `README-WORKSPACE.md`](../../README-WORKSPACE.md).
+This document describes the payload returned by `GET /api/brain-map/graph`. The API prefers **`server-data/brain-map/brain-map-graph.local.json`** when that file exists (personal or vault-inclusive builds; gitignored by default), otherwise **`server-data/brain-map/brain-map-graph.json`**. A fresh clone ships a sample graph built by in-tree **`npm run graph:build`** (`scripts/build-brain-map.mjs`) from `docs/sample-brain-map/`. Harness state and vault merges can still be produced by **`MiscRepos/.cursor/scripts/build_brain_map.py`** (sibling repo; legacy docs may say `portfolio-harness/.cursor/...` for the same script) or by `BRAIN_MAP_OUTPUT` / trustgraph merge steps—see [OPENGRIMOIRE_SYSTEMS_INVENTORY.md](./OPENGRIMOIRE_SYSTEMS_INVENTORY.md) and [GitHub `README-WORKSPACE.md`](../../README-WORKSPACE.md).
 
 ## Top-level object
 
@@ -60,7 +60,7 @@ The builder emits `id`, `group`, `accessCount`, `path`, **`layer`**, **`provenan
 ## API behavior
 
 - Route: [`src/app/api/brain-map/graph/route.ts`](../src/app/api/brain-map/graph/route.ts)
-- Reads **`public/brain-map-graph.local.json` first** if present, else `public/brain-map-graph.json`.
+- Reads **`server-data/brain-map/brain-map-graph.local.json` first** if present, else `server-data/brain-map/brain-map-graph.json`.
 - **Do not** load graph JSON from static URLs `/brain-map-graph.json` or `/brain-map-graph.local.json` — middleware returns **404**; use **`GET /api/brain-map/graph`** only (see [AGENT_INTEGRATION.md](./AGENT_INTEGRATION.md)).
 - `BRAIN_MAP_SECRET` must be set on the server; when it is unset the route answers 503 (fail closed). Clients send header `x-brain-map-key` with that value (never a query string) or an operator session cookie; otherwise 401.
 - The UI authenticates with the operator session cookie. `NEXT_PUBLIC_BRAIN_MAP_SECRET` is no longer read — see [security/NEXT_PUBLIC_AND_SECRETS.md](./security/NEXT_PUBLIC_AND_SECRETS.md).
@@ -93,13 +93,13 @@ Local-first framing: [Open Local First](https://openlocalfirst.org/); if you kee
 
 This is the **OpenGrimoire** offline pipeline: it ingests **OpenCompass** default summarizer output; OpenCompass remains the upstream eval framework (see `opencompass/summarizers/default.py`).
 
-There is **no** `POST` / patch API for the graph today. `GET /api/brain-map/graph` reads **`public/brain-map-graph.local.json`** when that file exists (see route above). To add OpenCompass evaluation rows as nodes:
+There is **no** `POST` / patch API for the graph today. `GET /api/brain-map/graph` reads **`server-data/brain-map/brain-map-graph.local.json`** when that file exists (see route above). To add OpenCompass evaluation rows as nodes:
 
 1. After an OpenCompass run, take the default summarizer CSV: `{work_dir}/summary/summary_{YYYYMMDD_HHMMSS}.csv` (see upstream `opencompass/summarizers/default.py`).
 2. From the MiscRepos **trustgraph-local-repo** checkout, generate a stub JSON (stdout):  
    `python scripts/opencompass_summary_to_brain_map_stub.py path/to/summary_*.csv > oc_stub.json`
 3. Merge into your OpenGrimoire graph file (run from OpenGrimoire repo root, paths adjusted):  
-   `python /path/to/trustgraph-local-repo/scripts/merge_brain_map_stub.py --base public/brain-map-graph.local.json --stub oc_stub.json --out public/brain-map-graph.local.json`  
+   `python /path/to/trustgraph-local-repo/scripts/merge_brain_map_stub.py --base server-data/brain-map/brain-map-graph.local.json --stub oc_stub.json --out server-data/brain-map/brain-map-graph.local.json`  
    The merge script reads stub JSON as **utf-8-sig**, so stubs saved with a UTF-8 **BOM** (e.g. PowerShell `Set-Content -Encoding utf8`) still work.
 4. Reload the app (or refresh the brain-map view). Unknown top-level fields on the JSON (e.g. stub `meta`) are ignored by the viewer; only `nodes` / `edges` / `generated` / `sessionCount` / `sourceRoots` are part of the stable contract.
 

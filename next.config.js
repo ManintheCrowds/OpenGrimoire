@@ -10,6 +10,9 @@ const nextConfig = {
   },
   // Next 15 renamed this off `experimental`. Native modules must stay external.
   serverExternalPackages: ['better-sqlite3', 'bcryptjs'],
+  outputFileTracingIncludes: {
+    '/api/brain-map/graph': ['./server-data/brain-map/brain-map-graph*.json'],
+  },
   async rewrites() {
     return [{ source: '/api/openapi.json', destination: '/api/openapi' }];
   },
@@ -37,4 +40,10 @@ const nextConfig = {
   },
 };
 
-module.exports = nextConfig; 
+module.exports = (phase) => {
+  if (phase === 'phase-production-build' || phase === 'phase-development-server') {
+    const { assertNoPublicBrainMapFiles } = require('./scripts/check-public-brain-map');
+    assertNoPublicBrainMapFiles(__dirname);
+  }
+  return nextConfig;
+}; 

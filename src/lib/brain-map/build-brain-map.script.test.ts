@@ -14,7 +14,7 @@ import {
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.join(here, '..', '..', '..');
 const script = path.join(repoRoot, 'scripts', 'build-brain-map.mjs');
-const committedGraph = path.join(repoRoot, 'public', 'brain-map-graph.json');
+const committedGraph = path.join(repoRoot, 'server-data', 'brain-map', 'brain-map-graph.json');
 const sampleCorpus = path.join(repoRoot, 'docs', 'sample-brain-map');
 
 const VALID_GROUPS = new Set(['core', 'memory', 'publishing', 'tools', 'skills', 'general']);
@@ -276,7 +276,7 @@ Link to [Beta](beta.md) and [[gamma]].
 });
 
 describe('committed sample graph and CLI', () => {
-  it('validates the committed public/brain-map-graph.json schema and sample corpus', () => {
+  it('validates the committed server-data/brain-map/brain-map-graph.json schema and sample corpus', () => {
     const raw = fs.readFileSync(committedGraph, 'utf8');
     const graph = JSON.parse(raw) as GraphDoc;
     assertSchema(graph);

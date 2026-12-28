@@ -30,7 +30,7 @@
 
 | ID | Criterion |
 |----|-----------|
-| AC1 | **Given** `public/brain-map-graph.json` (or `.local.json`) exists, **When** user visits `/context-atlas`, **Then** graph or documented empty state appears within timeout (see `e2e/context-atlas.spec.ts`). |
+| AC1 | **Given** `server-data/brain-map/brain-map-graph.json` (or `.local.json`) exists, **When** user visits `/context-atlas`, **Then** graph or documented empty state appears within timeout (see `e2e/context-atlas.spec.ts`). |
 | AC2 | **Given** graph JSON includes optional `trust_score` or `grimoire_tags`, **When** user opens **Table** tab, **Then** matching **columns appear** for any optional field present on at least one visible node (Trust score, Compass axis, Grimoire tags, Insight level), with **—** where a node omits the field. |
 | AC3 | **Given** `ALIGNMENT_CONTEXT_API_SECRET` set, **When** client sends wrong key to `GET /api/alignment-context`, **Then** **401** (per contract). |
 | AC4 | **Given** admin user, **When** `/admin/alignment` loads, **Then** list refetches on window focus/visibility (per [ARCHITECTURE_REST_CONTRACT.md](./ARCHITECTURE_REST_CONTRACT.md) § UI integration). |

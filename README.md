@@ -38,7 +38,7 @@ In `.env.local`, set `OPENGRIMOIRE_SESSION_SECRET` and `OPENGRIMOIRE_ADMIN_PASSW
 
 1. **Open the app:** `http://localhost:3001` (dev server port `3001` per `package.json`).
 2. **Sync Session:** Visit `/operator-intake` (or legacy alias `/survey`) and submit a form—rows persist via `POST /api/survey` into local SQLite (`OPENGRIMOIRE_DB_PATH`).
-3. **Context Graph:** Visit `/context-atlas` (or `/brain-map`) to explore the D3/Three.js graph served from `GET /api/brain-map/graph` (`public/brain-map-graph.local.json` if present, otherwise `public/brain-map-graph.json`).
+3. **Context Graph:** Visit `/context-atlas` (or `/brain-map`) to explore the D3/Three.js graph served from `GET /api/brain-map/graph` (`server-data/brain-map/brain-map-graph.local.json` if present, otherwise `server-data/brain-map/brain-map-graph.json`).
 4. **Operator Admin:** Sign in at `/login` and open `/admin/*` for moderation and operator controls.
 5. **Alignment Context API:** Separate from Sync Session submissions; agents read and write alignment items via `/api/alignment-context` and `node scripts/alignment-context-cli.mjs`.
 
@@ -95,9 +95,10 @@ In `.env.local`, set `OPENGRIMOIRE_SESSION_SECRET` and `OPENGRIMOIRE_ADMIN_PASSW
 
 ### Generating `brain-map-graph.json`
 
-- **In-tree generator:** `npm run graph:build` runs `scripts/build-brain-map.mjs` (Node.js standard library only). With no `--source`, it rebuilds the committed sample graph from `docs/sample-brain-map/` into `public/brain-map-graph.json`. Pass `--source <dir>` (repeatable) to scan another markdown tree; the default output then becomes gitignored `public/brain-map-graph.local.json`. Optional flags: `--out`, `--label`, `--generated`, `--sample`.
+- **In-tree generator:** `npm run graph:build` runs `scripts/build-brain-map.mjs` (Node.js standard library only). With no `--source`, it rebuilds the committed sample graph from `docs/sample-brain-map/` into `server-data/brain-map/brain-map-graph.json`. Pass `--source <dir>` (repeatable) to scan another markdown tree; the default output then becomes gitignored `server-data/brain-map/brain-map-graph.local.json`. Optional flags: `--out`, `--label`, `--generated`, `--sample`.
 - **Harness / vault generator (optional):** [OpenHarness `scripts/build_brain_map.py`](https://github.com/ManintheCrowds/OpenHarness/blob/main/scripts/build_brain_map.py) builds the graph JSON from harness state markdown. Multi-root and vault-merging setups can also pass `CURSOR_STATE_DIR`, `CURSOR_STATE_DIRS`, `CURSOR_STATE_DIR_LABELS`, `BRAIN_MAP_VAULT_ROOTS`, `BRAIN_MAP_VAULT_LABELS`, and `BRAIN_MAP_OUTPUT` (or CLI flags `--state-dir`, `--label`, `--vault-root`, `--vault-label`) when using an extended local workspace script.
-- **Data resolution:** `GET /api/brain-map/graph` reads `public/brain-map-graph.local.json` when present (gitignored for personal/vault merges), otherwise `public/brain-map-graph.json`.
+- **Data resolution:** `GET /api/brain-map/graph` reads `server-data/brain-map/brain-map-graph.local.json` when present (gitignored for personal/vault merges), otherwise `server-data/brain-map/brain-map-graph.json`.
+- **Migration:** Existing checkouts must move ignored local graphs and backups out of `public/`. Set `BRAIN_MAP_OUTPUT=server-data/brain-map/brain-map-graph.local.json` for external generators. See [server-data/brain-map/README.md](server-data/brain-map/README.md).
 - **Auth:** Set `BRAIN_MAP_SECRET` on the server (never commit it). When unset, `/api/brain-map/*` returns `503`. Agents send `x-brain-map-key` in the request header (never in the URL); the in-app map uses the operator session cookie, so no key reaches the browser bundle. `NEXT_PUBLIC_BRAIN_MAP_SECRET` is no longer read. See [docs/security/NEXT_PUBLIC_AND_SECRETS.md](docs/security/NEXT_PUBLIC_AND_SECRETS.md).
 - **Schema & inventory:** [docs/BRAIN_MAP_SCHEMA.md](docs/BRAIN_MAP_SCHEMA.md) · [docs/OPENGRIMOIRE_SYSTEMS_INVENTORY.md](docs/OPENGRIMOIRE_SYSTEMS_INVENTORY.md).
 

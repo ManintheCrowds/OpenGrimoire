@@ -9,6 +9,6 @@ grimoire_tags: [brain-map, graph]
 
 # Brain map
 
-The viewer loads `GET /api/brain-map/graph`. Rebuild this sample with `npm run graph:build`. Custom vaults write `public/brain-map-graph.local.json`.
+The viewer loads `GET /api/brain-map/graph`. Rebuild this sample with `npm run graph:build`. Custom vaults write `server-data/brain-map/brain-map-graph.local.json`.
 
 Related: [architecture](architecture.md), [[tools]], and [[security-gates]].

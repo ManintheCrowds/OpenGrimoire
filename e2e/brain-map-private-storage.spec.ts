@@ -15,7 +15,7 @@ function raw(
   requestPath: string,
   method = 'GET',
   headers: Record<string, string> = {},
-): Promise<{ status: number; body: string }> {
+): Promise<{ status: number; body: string; location?: string }> {
   return new Promise((resolve, reject) => {
     const base = new URL(baseURL);
     const transport = base.protocol === 'https:' ? https : http;
@@ -24,7 +24,13 @@ function raw(
       (res) => {
         const chunks: Buffer[] = [];
         res.on('data', (chunk: Buffer) => chunks.push(chunk));
-        res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }));
+        res.on('end', () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            body: Buffer.concat(chunks).toString('utf8'),
+            location: res.headers.location,
+          }),
+        );
       },
     );
     req.on('error', reject);
@@ -57,7 +63,14 @@ test.describe('brain-map graph is available only through the authenticated API',
   test('static and relocated paths do not return graph data', async ({ baseURL }) => {
     for (const requestPath of STATIC_PATHS) {
       for (const method of ['GET', 'HEAD']) {
-        const res = await raw(baseURL!, requestPath, method);
+        let res = await raw(baseURL!, requestPath, method);
+        expect(res.body, `${method} ${requestPath}`).not.toContain('"nodes"');
+        // Next.js normalizes duplicate slashes with a redirect.
+        if (res.status === 308) {
+          const target = new URL(res.location ?? '', baseURL!);
+          expect(target.origin).toBe(new URL(baseURL!).origin);
+          res = await raw(baseURL!, target.pathname + target.search, method);
+        }
         expect(res.status, `${method} ${requestPath}`).toBe(404);
         expect(res.body, `${method} ${requestPath}`).not.toContain('"nodes"');
       }

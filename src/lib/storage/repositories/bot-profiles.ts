@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'crypto';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { getDb, getSqlite } from '@/db/client';
 import { botProfileRecords } from '@/db/schema';
-import { DIGEST_HISTORY_DAYS, daysBefore, type HistoryPage, type HistoryReadOptions } from '@/lib/storage/history-bounds';
+import { DIGEST_HISTORY_DAYS, REPLAY_HISTORY_DAYS, daysBefore, type HistoryPage, type HistoryReadOptions } from '@/lib/storage/history-bounds';
 import { mergeHistoryPages, readBaselineRows, readHistoryRows } from '@/lib/storage/history-query';
 import {
   canonicalProfile,
@@ -324,6 +324,40 @@ export function readRetainedBotProfilesForDigest(
 
 export function listRetainedBotProfilesForDigest(now: Date = new Date()): BotProfileRecord[] {
   return readRetainedBotProfilesForDigest(now).records;
+}
+
+/** Current retained profile for one bot, without pruning or other writes. */
+export function readCurrentBotProfile(botId: string, now: Date = new Date()): BotProfileRecord | null {
+  const row = getSqlite().prepare(
+    'SELECT * FROM bot_profile_records WHERE bot_id = ? AND received_at >= ? AND received_at <= ? ORDER BY seq DESC LIMIT 1',
+  ).get(botId, botProfileRetentionCutoff(now), now.toISOString()) as RawProfile | undefined;
+  return row ? decodeRaw(row) : null;
+}
+
+/** Historical public profile applicable at a recorded time; mixed or private ties fail closed. */
+export function readPublicBotProfileAt(botId: string, at: string, now: Date = new Date()): BotProfileRecord | null {
+  const sqlite = getSqlite();
+  const row = sqlite.prepare(
+    'SELECT * FROM bot_profile_records WHERE bot_id = ? AND received_at >= ? AND received_at <= ? ORDER BY received_at DESC, seq DESC LIMIT 1',
+  ).get(botId, botProfileRetentionCutoff(now), at) as RawProfile | undefined;
+  if (!row) return null;
+  const hiddenTie = sqlite.prepare(
+    "SELECT 1 FROM bot_profile_records WHERE bot_id = ? AND received_at = ? AND (visibility <> 'public' OR lane = 'personal') LIMIT 1",
+  ).get(botId, row.received_at);
+  if (hiddenTie) return null;
+  const record = decodeRaw(row);
+  return record.profile?.visibility === 'public' && record.profile.lane !== 'personal' ? record : null;
+}
+
+/** Whether any retained or stored record identifies this bot, without writing. */
+export function botHasReplayRecords(botId: string, now: Date = new Date()): boolean {
+  const sqlite = getSqlite();
+  if (readCurrentBotProfile(botId, now)) return true;
+  const team = sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'team_status_records'").get();
+  if (!team) return false;
+  return sqlite.prepare(
+    'SELECT 1 FROM team_status_records WHERE agent_id = ? AND received_at >= ? AND received_at <= ? ORDER BY received_at DESC LIMIT 1',
+  ).get(botId, daysBefore(now, REPLAY_HISTORY_DAYS), now.toISOString()) !== undefined;
 }
 
 export function listBotProfileHistory(botId: string, limit = 20, now: Date = new Date()): BotProfileRecord[] {

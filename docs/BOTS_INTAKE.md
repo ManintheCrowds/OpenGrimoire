@@ -11,6 +11,8 @@ identifier as the team `agent_id`; live state remains in `team_status_records`
 | `/api/bots/heartbeat` | POST | `x-alignment-context-key` | Append a profile snapshot |
 | `/api/bots` | GET | `x-brain-map-key` or operator session | Latest profiles joined with latest team status |
 | `/api/bots/digest` | GET | `x-brain-map-key` or operator session | Read-only digest of recorded changes |
+| `/api/bots/replay` | GET | `x-brain-map-key` or operator session | Read-only temporal replay across bots |
+| `/api/bots/:id/replay` | GET | `x-brain-map-key` or operator session | Read-only temporal replay for one bot |
 | `/api/bots/:id` | GET | `x-brain-map-key` or operator session | One joined entry and the latest 20 history summaries |
 
 The dashboard read key is not accepted on these routes. Writes require
@@ -163,6 +165,35 @@ The `/admin/bestiary` panel stores only a visit timestamp in browser-local stora
 successful visit establishes that timestamp and shows the last day. **Mark checked now** saves the
 displayed digest's end time for the next visit and leaves the current view unchanged. If browser
 storage is unavailable, the cursor remains in memory.
+
+## Temporal replay
+
+`GET /api/bots/replay` and `GET /api/bots/:id/replay` return a chronological, read-only timeline.
+The collection route accepts an optional `bot_id`. Both routes accept `window`
+(`24h`, `7d`, `30d`, `90d`, `180d`, `365d`) or `since`, plus optional `until`, `visibility` and
+`limit` (1–200, default 200). The default window is `7d`. `since` and `window` cannot be combined.
+The interval includes both ends. Timestamps must include a timezone and cannot be in the future.
+Unknown or repeated parameters are rejected.
+
+The timeline merges `bot_profile_records`, `team_status_records`, Sync Sessions, answered
+clarifications, intent-ledger alignment items and the tail of the autoresearch event log.
+Each item identifies its source type, source record, server time, actor kind and provenance.
+Human decisions are marked separately from agent activity. Per-bot replay includes only
+supplemental events explicitly linked to that bot; unlinked workspace events appear in the
+collection route. Alignment items reflect their latest stored version.
+
+Replay reads at most 365 days. Profile data is still limited to its existing **90-day** retention;
+team status has no TTL. `retention.gaps` identifies periods beyond profile retention and periods
+with no earlier profile records. Each source query is capped at 1,000 rows, and the response keeps
+the newest items up to `limit`. `truncated` reports any omitted data. The autoresearch reader reads
+at most the last 256 KiB of its log and does not create placeholder events when the log is missing.
+
+`visibility=public` includes only currently public, non-personal bots and the profile and team
+status records made while they were public. Human decisions and autoresearch events have no public
+visibility setting and are excluded entirely from this projection. A per-bot public request for a
+private or missing bot returns 404.
+
+Replay never prunes records, changes retention, or re-executes actions.
 
 ## Storage and retention
 

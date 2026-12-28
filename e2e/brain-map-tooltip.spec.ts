@@ -25,45 +25,49 @@ const fixture = {
 };
 
 async function expectTooltip(page: Page, id: string, heading: string, lines: string[]): Promise<void> {
-  const svg = page.getByTestId('brain-map-svg');
-  // Compare attributes directly because the test data contains quotes and markup.
-  const index = await svg.locator('.nodes circle').evaluateAll(
-    (elements, wanted) => elements.findIndex((el) => el.getAttribute('data-node-id') === wanted),
-    id,
-  );
-  expect(index).toBeGreaterThanOrEqual(0);
-  await svg.locator('.nodes circle').nth(index).dispatchEvent('mouseover');
+  // The layout worker can redraw the graph and replace the tooltip after a hover.
+  // Retry the whole hover and assertion sequence if that happens.
+  await expect(async () => {
+    const svg = page.getByTestId('brain-map-svg');
+    // Compare attributes directly because the test data contains quotes and markup.
+    const index = await svg.locator('.nodes circle').evaluateAll(
+      (elements, wanted) => elements.findIndex((el) => el.getAttribute('data-node-id') === wanted),
+      id,
+    );
+    expect(index).toBeGreaterThanOrEqual(0);
+    await svg.locator('.nodes circle').nth(index).dispatchEvent('mouseover');
 
-  const tooltip = page.locator('.brain-map-tooltip');
-  await expect(tooltip).toBeVisible();
-  const actual = await tooltip.evaluate((el) => ({
-    className: el.className,
-    heading: el.firstChild?.textContent,
-    nodes: Array.from(el.childNodes).map((child) => ({
-      type: child.nodeType,
-      name: child.nodeName.toLowerCase(),
-      text: child.nodeType === Node.TEXT_NODE ? child.textContent : null,
-    })),
-    elements: Array.from(el.querySelectorAll('*')).map((child) => ({
-      name: child.tagName.toLowerCase(),
-      attributes: child.attributes.length,
-    })),
-    headingChildren: Array.from(el.querySelector('strong')?.childNodes ?? []).map((child) => child.nodeType),
-  }));
-  expect(actual.className).toBe('brain-map-tooltip');
-  expect(actual.heading).toBe(heading);
-  expect(actual.headingChildren).toEqual([3]);
-  expect(actual.nodes).toEqual([
-    { type: 1, name: 'strong', text: null },
-    ...lines.flatMap((line) => [
-      { type: 1, name: 'br', text: null },
-      { type: 3, name: '#text', text: line },
-    ]),
-  ]);
-  expect(actual.elements).toEqual([
-    { name: 'strong', attributes: 0 },
-    ...lines.map(() => ({ name: 'br', attributes: 0 })),
-  ]);
+    const tooltip = page.locator('.brain-map-tooltip');
+    await expect(tooltip).toBeVisible();
+    const actual = await tooltip.evaluate((el) => ({
+      className: el.className,
+      heading: el.firstChild?.textContent,
+      nodes: Array.from(el.childNodes).map((child) => ({
+        type: child.nodeType,
+        name: child.nodeName.toLowerCase(),
+        text: child.nodeType === Node.TEXT_NODE ? child.textContent : null,
+      })),
+      elements: Array.from(el.querySelectorAll('*')).map((child) => ({
+        name: child.tagName.toLowerCase(),
+        attributes: child.attributes.length,
+      })),
+      headingChildren: Array.from(el.querySelector('strong')?.childNodes ?? []).map((child) => child.nodeType),
+    }));
+    expect(actual.className).toBe('brain-map-tooltip');
+    expect(actual.heading).toBe(heading);
+    expect(actual.headingChildren).toEqual([3]);
+    expect(actual.nodes).toEqual([
+      { type: 1, name: 'strong', text: null },
+      ...lines.flatMap((line) => [
+        { type: 1, name: 'br', text: null },
+        { type: 3, name: '#text', text: line },
+      ]),
+    ]);
+    expect(actual.elements).toEqual([
+      { name: 'strong', attributes: 0 },
+      ...lines.map(() => ({ name: 'br', attributes: 0 })),
+    ]);
+  }).toPass({ timeout: 15000 });
 }
 
 test('brain map tooltips render graph and evidence overlay data as literal text', async ({ page }) => {

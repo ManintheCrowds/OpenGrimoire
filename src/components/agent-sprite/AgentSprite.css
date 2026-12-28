@@ -1,0 +1,51 @@
+.agent-sprite-root {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  vertical-align: middle;
+}
+
+.agent-sprite {
+  display: inline-block;
+  flex: none;
+  width: var(--agent-sprite-width);
+  height: var(--agent-sprite-height);
+  background-repeat: no-repeat;
+  background-size: calc(var(--agent-sprite-frames) * var(--agent-sprite-width)) var(--agent-sprite-height);
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+  background-position: var(--agent-sprite-static-position, 0px) 0;
+  animation: agent-sprite-frames
+    calc(var(--agent-sprite-frames) / var(--agent-sprite-fps) * 1s)
+    steps(var(--agent-sprite-frames), end)
+    var(--agent-sprite-iterations, infinite);
+}
+
+@keyframes agent-sprite-frames {
+  from {
+    background-position-x: 0;
+  }
+  to {
+    background-position-x: calc(-1 * var(--agent-sprite-frames) * var(--agent-sprite-width));
+  }
+}
+
+[data-static] .agent-sprite,
+.agent-sprite[data-static] {
+  animation: none;
+  background-position: var(--agent-sprite-static-position, 0px) 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-sprite {
+    animation: none;
+    background-position: var(--agent-sprite-static-position, 0px) 0;
+  }
+}
+
+@media print {
+  .agent-sprite {
+    animation: none;
+    background-position: var(--agent-sprite-static-position, 0px) 0;
+  }
+}

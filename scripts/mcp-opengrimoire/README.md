@@ -72,12 +72,15 @@ Tools that take `:id` reject empty values, whitespace, `/`, `\`, `..`, `?`, and 
 | `clarification_requests_get` | `GET /api/clarification-requests/:id` |
 | `clarification_requests_create` | `POST /api/clarification-requests` |
 | `clarification_requests_patch` | `PATCH /api/clarification-requests/:id` |
+| `bots_list` | `GET /api/bots` (`lane`, `status`, `has_pending_approvals`, `visibility`, `provenance`, `limit`, `cursor`) |
+| `bots_get` | `GET /api/bots/:id` |
+| `bots_heartbeat` | `POST /api/bots/heartbeat` (advisory profile only; see [BOTS_INTAKE.md](../../docs/BOTS_INTAKE.md)) |
 
 Auth headers match the live routes in `src/app/api/`:
 
 - Alignment: `x-alignment-context-key` ← `ALIGNMENT_CONTEXT_API_SECRET`
 - Clarification: `x-alignment-context-key` by default; `x-clarification-queue-key` when `CLARIFICATION_QUEUE_API_SECRET` is set
-- Brain-map graph: `x-brain-map-key` ← `BRAIN_MAP_SECRET`
+- Brain-map graph and bot reads: `x-brain-map-key` ← `BRAIN_MAP_SECRET`
 
 Route contracts: [ALIGNMENT_CONTEXT_API.md](../../docs/agent/ALIGNMENT_CONTEXT_API.md), [CLARIFICATION_QUEUE_API.md](../../docs/agent/CLARIFICATION_QUEUE_API.md), [AGENT_INTEGRATION.md](../../docs/AGENT_INTEGRATION.md).
 

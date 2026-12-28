@@ -234,6 +234,8 @@ function runBootstrap(sqlite: Database.Database) {
       received_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_team_status_records_agent_seq ON team_status_records(agent_id, seq DESC);
+    CREATE INDEX IF NOT EXISTS idx_team_status_records_received ON team_status_records(received_at, seq);
+    CREATE INDEX IF NOT EXISTS idx_team_status_records_agent_received ON team_status_records(agent_id, received_at, seq);
     CREATE TRIGGER IF NOT EXISTS team_status_records_no_update
       BEFORE UPDATE ON team_status_records
       BEGIN SELECT RAISE(ABORT, 'team_status_records is append-only'); END;
@@ -246,7 +248,110 @@ function runBootstrap(sqlite: Database.Database) {
       BEFORE INSERT ON team_status_records
       WHEN EXISTS (SELECT 1 FROM team_status_records WHERE id = NEW.id OR seq = NEW.seq)
       BEGIN SELECT RAISE(ABORT, 'team_status_records is append-only'); END;
+
+    -- Bot profiles (schema_version 1): append-only profile layer keyed by team agent_id.
+    -- The only permitted deletion is the 90-day retention prune.
+    CREATE TABLE IF NOT EXISTS bot_profile_records (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      id TEXT NOT NULL UNIQUE,
+      schema_version INTEGER NOT NULL,
+      bot_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      lane TEXT NOT NULL,
+      current_work TEXT,
+      active_routines_count INTEGER,
+      open_prs_json TEXT NOT NULL DEFAULT '[]',
+      pending_approvals_json TEXT NOT NULL DEFAULT '[]',
+      recent_trophies_json TEXT NOT NULL DEFAULT '[]',
+      skills_json TEXT NOT NULL DEFAULT '[]',
+      handoff_targets_json TEXT NOT NULL DEFAULT '[]',
+      usage_hint_json TEXT,
+      sprite_ref TEXT,
+      provenance TEXT NOT NULL,
+      visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private', 'public')),
+      last_seen_at TEXT,
+      heartbeat_id TEXT,
+      payload_hash TEXT NOT NULL,
+      received_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_bot_profile_records_bot_seq ON bot_profile_records(bot_id, seq DESC);
+    CREATE INDEX IF NOT EXISTS idx_bot_profile_records_received ON bot_profile_records(received_at);
+    CREATE INDEX IF NOT EXISTS idx_bot_profile_records_received_seq ON bot_profile_records(received_at, seq);
+    CREATE INDEX IF NOT EXISTS idx_bot_profile_records_bot_received ON bot_profile_records(bot_id, received_at, seq);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_bot_profile_records_heartbeat
+      ON bot_profile_records(bot_id, heartbeat_id) WHERE heartbeat_id IS NOT NULL;
+    -- Exists only inside a retention transaction; holds the cutoff for that prune.
+    CREATE TABLE IF NOT EXISTS bot_profile_retention_guard (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      cutoff TEXT NOT NULL
+    );
+    CREATE TRIGGER IF NOT EXISTS bot_profile_records_no_update
+      BEFORE UPDATE ON bot_profile_records
+      BEGIN SELECT RAISE(ABORT, 'bot_profile_records is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS bot_profile_records_no_delete
+      BEFORE DELETE ON bot_profile_records
+      WHEN NOT EXISTS (
+        SELECT 1 FROM bot_profile_retention_guard
+        WHERE id = 1 AND OLD.received_at < cutoff
+      )
+      BEGIN SELECT RAISE(ABORT, 'bot_profile_records is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS bot_profile_records_no_replace
+      BEFORE INSERT ON bot_profile_records
+      WHEN EXISTS (
+        SELECT 1 FROM bot_profile_records
+        WHERE id = NEW.id OR seq = NEW.seq
+           OR (NEW.heartbeat_id IS NOT NULL AND bot_id = NEW.bot_id AND heartbeat_id = NEW.heartbeat_id)
+      )
+      BEGIN SELECT RAISE(ABORT, 'bot_profile_records is append-only'); END;
   `);
+
+  // Personal classification outlives profile retention. Only the local operator CLI clears it.
+  sqlite.transaction(() => {
+    const exists = sqlite
+      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_personal_classifications'")
+      .get();
+    if (!exists) {
+      sqlite.exec(`
+        CREATE TABLE bot_personal_classifications (
+          bot_id TEXT PRIMARY KEY NOT NULL
+        );
+        INSERT OR IGNORE INTO bot_personal_classifications (bot_id)
+          SELECT DISTINCT bot_id FROM bot_profile_records WHERE lane = 'personal';
+      `);
+    }
+    sqlite.exec(`
+      CREATE TRIGGER IF NOT EXISTS bot_profile_records_personal_guard
+        BEFORE INSERT ON bot_profile_records
+        WHEN NEW.visibility = 'public' AND (
+          NEW.lane = 'personal' OR EXISTS (
+            SELECT 1 FROM bot_personal_classifications WHERE bot_id = NEW.bot_id
+          )
+        )
+        BEGIN SELECT RAISE(ABORT, 'personal_lane_locked'); END;
+      CREATE TRIGGER IF NOT EXISTS bot_profile_records_personal_mark
+        AFTER INSERT ON bot_profile_records
+        WHEN NEW.lane = 'personal'
+        BEGIN
+          INSERT OR IGNORE INTO bot_personal_classifications (bot_id) VALUES (NEW.bot_id);
+        END;
+    `);
+  }).immediate();
+
+  // Replace the original trigger so existing databases also reject the newer reserved route names.
+  sqlite.transaction(() => {
+    const trigger = sqlite
+      .prepare("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'bot_profile_records_reserved_id'")
+      .get() as { sql: string } | undefined;
+    if (trigger && !trigger.sql.includes("'replay'")) {
+      sqlite.exec('DROP TRIGGER bot_profile_records_reserved_id');
+    }
+    sqlite.exec(`
+      CREATE TRIGGER IF NOT EXISTS bot_profile_records_reserved_id
+        BEFORE INSERT ON bot_profile_records
+        WHEN lower(NEW.bot_id) IN ('heartbeat', 'digest', 'replay')
+        BEGIN SELECT RAISE(ABORT, 'reserved bot id'); END;
+    `);
+  }).immediate();
 
   const hasHarnessProfileColumn = sqlite
     .prepare(`SELECT 1 FROM pragma_table_info('survey_responses') WHERE name = 'harness_profile_id'`)

@@ -2,6 +2,7 @@
  * MCP tool catalog: 1:1 wrappers around existing OpenGrimoire HTTP routes.
  */
 
+import { BOTS_HEARTBEAT_SCHEMA } from './bots-schema.mjs';
 import {
   authHeadersFor,
   pickQuery,
@@ -136,7 +137,46 @@ export const TOOLS = [
       },
     },
   },
+  {
+    name: 'bots_list',
+    description: 'GET /api/bots. List bot profiles joined with team status. Optional filters: lane, status, has_pending_approvals, visibility, provenance.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        lane: BOTS_HEARTBEAT_SCHEMA.properties.lane,
+        status: { type: 'string', enum: ['active', 'idle', 'blocked', 'sleeping', 'stale', 'offline'] },
+        has_pending_approvals: { type: 'boolean' },
+        visibility: { type: 'string', enum: ['private', 'public'] },
+        provenance: { type: 'string', enum: ['live', 'synthetic', 'seed'] },
+        limit: { type: 'integer', minimum: 1, maximum: 200 },
+        cursor: { type: 'string', minLength: 1, maxLength: 2048 },
+      },
+    },
+  },
+  {
+    name: 'bots_get',
+    description: 'GET /api/bots/:id. Get one bot profile, its latest team status, and recent history summaries.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id'],
+      properties: {
+        id: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,63}$' },
+      },
+    },
+  },
+  {
+    name: 'bots_heartbeat',
+    description: 'POST /api/bots/heartbeat. Append an advisory bot profile. Visibility defaults to private. Cannot approve or execute actions.',
+    inputSchema: BOTS_HEARTBEAT_SCHEMA,
+  },
 ];
+
+/** @param {unknown} args */
+function rawArgsValid(args) {
+  return Boolean(args && typeof args === 'object' && !Array.isArray(args));
+}
 
 const TOOL_NAMES = new Set(TOOLS.map((tool) => tool.name));
 
@@ -275,6 +315,42 @@ export async function callTool(name, rawArgs, ctx) {
       return send('clarification', 'PATCH', `/api/clarification-requests/${idCheck.encoded}`, {
         body: { resolution, status },
       });
+    }
+    case 'bots_list': {
+      const allowed = ['lane', 'status', 'has_pending_approvals', 'visibility', 'provenance', 'limit', 'cursor'];
+      if (!rawArgsValid(rawArgs) || Object.keys(args).some((key) => !allowed.includes(key))) {
+        return toolError('invalid_filter');
+      }
+      for (const [key, value] of Object.entries(args)) {
+        if (key === 'limit') {
+          if (!Number.isInteger(value) || value < 1 || value > 200) return toolError('invalid_pagination');
+        } else if (key === 'has_pending_approvals' ? typeof value !== 'boolean' : typeof value !== 'string') {
+          return toolError('invalid_filter');
+        }
+      }
+      return send('brain-map', 'GET', '/api/bots', { query: pickQuery(args, allowed) });
+    }
+    case 'bots_get': {
+      if (!rawArgsValid(rawArgs) || Object.keys(args).some((key) => key !== 'id')) {
+        return toolError('invalid_body');
+      }
+      const idCheck = validatePathId(args.id);
+      if (!idCheck.ok) return toolError(idCheck.reason);
+      if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(idCheck.id) || ['heartbeat', 'digest', 'replay'].includes(idCheck.id.toLowerCase())) {
+        return toolError('invalid_agent_id');
+      }
+      return send('brain-map', 'GET', `/api/bots/${idCheck.encoded}`);
+    }
+    case 'bots_heartbeat': {
+      if (!rawArgsValid(rawArgs)) return toolError('invalid_body');
+      let serialized;
+      try {
+        serialized = JSON.stringify(args);
+      } catch {
+        return toolError('invalid_body');
+      }
+      if (Buffer.byteLength(serialized, 'utf8') > 16384) return toolError('body_too_large');
+      return send('alignment', 'POST', '/api/bots/heartbeat', { body: args });
     }
     default:
       return toolError(`Unknown tool: ${name}`);

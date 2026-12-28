@@ -388,6 +388,538 @@ export const openApiDocument = {
         },
       },
     },
+    '/api/bots': {
+      "get": {
+        "summary": "List bot profiles joined with latest team status",
+        "description": "Authenticated operator view. Public or demo consumers must request visibility=public, which returns a stripped public projection. Responses are paginated with limit and next_cursor. See docs/BOTS_INTAKE.md.",
+        "security": [
+          {
+            "BrainMapKey": []
+          },
+          {
+            "OperatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "lane",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "builder",
+                "scout",
+                "security",
+                "creative",
+                "ops",
+                "pm",
+                "necromancer",
+                "research",
+                "personal",
+                "other"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "idle",
+                "blocked",
+                "sleeping",
+                "stale",
+                "offline"
+              ]
+            }
+          },
+          {
+            "name": "has_pending_approvals",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "visibility",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "private",
+                "public"
+              ]
+            }
+          },
+          {
+            "name": "provenance",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "live",
+                "synthetic",
+                "seed"
+              ]
+            }
+          },
+          {
+            "name": "triage",
+            "in": "query",
+            "required": false,
+            "description": "Filter by a summary category. needs_operator is unavailable with visibility=public.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active_now",
+                "needs_operator",
+                "blocked",
+                "stale_or_offline"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size; default 50, maximum 200.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque next_cursor from the previous page. Keep the same filters.",
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bot data JSON"
+          },
+          "400": {
+            "description": "invalid_filter, invalid_pagination or invalid_agent_id"
+          },
+          "401": {
+            "description": "Missing or wrong read credentials"
+          },
+          "403": {
+            "description": "Dashboard read key or non-loopback host refused"
+          },
+          "503": {
+            "description": "BRAIN_MAP_SECRET not configured"
+          }
+        }
+      }
+    },
+    '/api/bots/digest': {
+      "get": {
+        "summary": "Read a digest of recorded Bestiary changes",
+        "description": "Authenticated read-only digest. Use either since or window; defaults to 24h. visibility=public returns a restricted public projection. See docs/BOTS_INTAKE.md.",
+        "security": [
+          {
+            "BrainMapKey": []
+          },
+          {
+            "OperatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "8h",
+                "24h",
+                "7d"
+              ]
+            }
+          },
+          {
+            "name": "visibility",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "public",
+                "private"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Digest of recorded changes"
+          },
+          "400": {
+            "description": "Invalid query"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "405": {
+            "description": "Method not allowed"
+          },
+          "500": {
+            "description": "Storage error"
+          },
+          "503": {
+            "description": "BRAIN_MAP_SECRET not configured"
+          }
+        }
+      }
+    },
+    "/api/bots/replay": {
+      "get": {
+        "summary": "Read a provenance-backed Bestiary timeline",
+        "description": "Authenticated, strictly read-only replay. Defaults to 7d; maximum query range is 365 days. Profiles expire after 90 days; team status has no TTL. visibility=public includes only public profile records and excludes all team status, human decisions and autoresearch events. See docs/BOTS_INTAKE.md.",
+        "security": [
+          {
+            "BrainMapKey": []
+          },
+          {
+            "OperatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bot_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "24h",
+                "7d",
+                "30d",
+                "90d",
+                "180d",
+                "365d"
+              ]
+            }
+          },
+          {
+            "name": "visibility",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "public",
+                "private"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chronological recorded events with provenance, provenance_mode (live or synthetic), optional related_event_ids, retention gaps and truncation metadata"
+          },
+          "400": {
+            "description": "Invalid query or bot identifier"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Bot not found or not available in this projection"
+          },
+          "405": {
+            "description": "Method not allowed"
+          },
+          "500": {
+            "description": "Storage error"
+          },
+          "503": {
+            "description": "BRAIN_MAP_SECRET not configured"
+          }
+        }
+      }
+    },
+    "/api/bots/{id}/replay": {
+      "get": {
+        "summary": "Read a provenance-backed Bestiary timeline for one bot",
+        "description": "Authenticated, strictly read-only replay. Defaults to 7d; maximum query range is 365 days. Profiles expire after 90 days; team status has no TTL. visibility=public includes only public profile records and excludes all team status, human decisions and autoresearch events. See docs/BOTS_INTAKE.md.",
+        "security": [
+          {
+            "BrainMapKey": []
+          },
+          {
+            "OperatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "24h",
+                "7d",
+                "30d",
+                "90d",
+                "180d",
+                "365d"
+              ]
+            }
+          },
+          {
+            "name": "visibility",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "public",
+                "private"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chronological recorded events with provenance, provenance_mode (live or synthetic), optional related_event_ids, retention gaps and truncation metadata"
+          },
+          "400": {
+            "description": "Invalid query or bot identifier"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Bot not found or not available in this projection"
+          },
+          "405": {
+            "description": "Method not allowed"
+          },
+          "500": {
+            "description": "Storage error"
+          },
+          "503": {
+            "description": "BRAIN_MAP_SECRET not configured"
+          }
+        }
+      }
+    },
+    '/api/bots/heartbeat': {
+      "post": {
+        "summary": "Append an advisory bot profile (idempotent, append-only)",
+        "description": "Strict body described by docs/schemas/familiar-heartbeat.v1.json; maximum 16384 raw bytes. Visibility defaults to private.",
+        "security": [
+          {
+            "AlignmentApiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Idempotent replay; existing record"
+          },
+          "201": {
+            "description": "Appended profile record"
+          },
+          "400": {
+            "description": "Fixed error class (never echoes the value)"
+          },
+          "401": {
+            "description": "Missing or wrong x-alignment-context-key"
+          },
+          "403": {
+            "description": "Dashboard read key or non-loopback host refused"
+          },
+          "409": {
+            "description": "heartbeat_conflict or personal_lane_locked"
+          },
+          "413": {
+            "description": "body_too_large"
+          },
+          "429": {
+            "description": "rate_limited; Retry-After gives the number of seconds to wait",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ALIGNMENT_CONTEXT_API_SECRET not configured"
+          }
+        }
+      }
+    },
+    '/api/bots/{id}': {
+      "get": {
+        "summary": "Get one bot profile joined with latest team status",
+        "security": [
+          {
+            "BrainMapKey": []
+          },
+          {
+            "OperatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "visibility",
+            "in": "query",
+            "required": false,
+            "description": "Set to public to return only the stripped public projection, without history.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "public"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bot data JSON"
+          },
+          "400": {
+            "description": "invalid_filter or invalid_agent_id"
+          },
+          "401": {
+            "description": "Missing or wrong read credentials"
+          },
+          "403": {
+            "description": "Dashboard read key or non-loopback host refused"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "503": {
+            "description": "BRAIN_MAP_SECRET not configured"
+          }
+        }
+      }
+    },
     '/api/team/v1/state': {
       get: {
         summary: 'Team state: latest status row per agent (schema_version 1)',

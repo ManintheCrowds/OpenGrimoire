@@ -1,32 +1,26 @@
 /**
  * Hover tooltip for the context atlas. Node fields come from graph JSON and, when the
- * evidence overlay is on, from alignment titles and linked_node_id. Those strings are
- * rendered with innerHTML, so every interpolated value has to be escaped.
+ * evidence overlay is on, from alignment titles, bodies, and linked_node_id.
+ * All values are rendered as text nodes; only fixed formatting elements are created.
  */
 
 import type { BrainMapNode } from './BrainMapGraph';
 
-export function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
-
-/** HTML for the brain-map hover tooltip. Markup is fixed; node text is escaped. */
-export function brainMapTooltipHtml(node: BrainMapNode): string {
-  const lines: string[] = [];
-  if (node.layer) lines.push(`Layer: ${escapeHtml(node.layer)}`);
-  if (node.constraint) lines.push(`Constraint: ${escapeHtml(node.constraint)}`);
-  if (node.provenance) lines.push(`Provenance: ${escapeHtml(node.provenance)}`);
-  if (node.risk_tier) lines.push(`Risk: ${escapeHtml(node.risk_tier)}`);
-  if (node.review_status) lines.push(`Review: ${escapeHtml(node.review_status)}`);
+/** Replace the tooltip contents with a heading and metadata, preserving its container. */
+export function renderBrainMapTooltip(container: HTMLElement, node: BrainMapNode): void {
+  const lines: string[] = [
+    `Group: ${node.group}`,
+    `Access count: ${node.accessCount}`,
+  ];
+  if (node.layer) lines.push(`Layer: ${node.layer}`);
+  if (node.constraint) lines.push(`Constraint: ${node.constraint}`);
+  if (node.provenance) lines.push(`Provenance: ${node.provenance}`);
+  if (node.risk_tier) lines.push(`Risk: ${node.risk_tier}`);
+  if (node.review_status) lines.push(`Review: ${node.review_status}`);
   if (typeof node.trust_score === 'number') lines.push(`Trust: ${node.trust_score}`);
-  if (node.compass_axis) lines.push(`Axis: ${escapeHtml(node.compass_axis)}`);
-  if (node.grimoire_tags?.length) lines.push(`Tags: ${escapeHtml(node.grimoire_tags.join(', '))}`);
-  if (node.insight_level) lines.push(`Insight: ${escapeHtml(node.insight_level)}`);
+  if (node.compass_axis) lines.push(`Axis: ${node.compass_axis}`);
+  if (node.grimoire_tags?.length) lines.push(`Tags: ${node.grimoire_tags.join(', ')}`);
+  if (node.insight_level) lines.push(`Insight: ${node.insight_level}`);
   const affect = node.affect_overlay;
   if (affect) {
     if (typeof affect.concern_level === 'number') lines.push(`Concern: ${affect.concern_level}`);
@@ -41,6 +35,13 @@ export function brainMapTooltipHtml(node: BrainMapNode): string {
       lines.push(`Confidence drift: ${affect.confidence_drift}`);
     }
   }
-  const tail = lines.length ? `<br/>${lines.join('<br/>')}` : '';
-  return `<strong>${escapeHtml(node.path)}</strong><br/>Group: ${escapeHtml(node.group)}<br/>Access count: ${escapeHtml(String(node.accessCount))}${tail}`;
+
+  const doc = container.ownerDocument;
+  const heading = doc.createElement('strong');
+  heading.appendChild(doc.createTextNode(String(node.path)));
+  const children: Node[] = [heading];
+  for (const line of lines) {
+    children.push(doc.createElement('br'), doc.createTextNode(line));
+  }
+  container.replaceChildren(...children);
 }

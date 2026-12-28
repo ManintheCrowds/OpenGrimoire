@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { brainMapNodeLabel } from './brainMapLabel';
-import { brainMapTooltipHtml } from './brainMapTooltip';
+import { renderBrainMapTooltip } from './brainMapTooltip';
 import * as d3Force from 'd3-force';
 import { select, zoom, drag } from 'd3';
 import { BrainMapSourcesPanel } from '@/components/BrainMap/BrainMapSourcesPanel';
@@ -531,7 +531,11 @@ export default function BrainMapGraph() {
 
     node
       .on('mouseover', (_event, d) => {
-        tooltip.style('visibility', 'visible').html(brainMapTooltipHtml(d));
+        const tooltipElement = tooltip.node();
+        if (tooltipElement) {
+          renderBrainMapTooltip(tooltipElement, d);
+          tooltip.style('visibility', 'visible');
+        }
       })
       .on('mousemove', (event) => {
         tooltip.style('top', `${event.pageY + 10}px`).style('left', `${event.pageX + 10}px`);

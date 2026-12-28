@@ -11,6 +11,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.join(here, '..', '..', '..');
 const script = path.join(repoRoot, 'scripts', 'team-collector.mjs');
 const example = path.join(repoRoot, 'docs', 'examples', 'team-status.example.json');
+const handoffsExample = path.join(repoRoot, 'docs', 'examples', 'team-handoffs.example.json');
 
 // Placeholder values only.
 const WRITE_KEY = 'placeholder-alignment-key';
@@ -48,7 +49,7 @@ describe('scripts/team-collector.mjs', () => {
         const body = JSON.parse(raw);
         captured.push({ url: req.url ?? '', key: req.headers['x-alignment-context-key'] as string, body });
         res.setHeader('content-type', 'application/json');
-        if (body.agent_id === 'agent-gamma') {
+        if (body.agent_id === 'agent-gamma' || body.kind === 'report') {
           res.statusCode = 400;
           res.end(JSON.stringify({ error: 'contains_email', field: 'task' }));
         } else {
@@ -121,6 +122,66 @@ describe('scripts/team-collector.mjs', () => {
     const result = await run(['--input', file], { OPENGRIMOIRE_BASE_URL: base, ALIGNMENT_CONTEXT_API_SECRET: WRITE_KEY });
     expect(result.code).toBe(2);
     expect(captured).toHaveLength(0);
+  });
+
+  it('posts each handoff of the handoffs example to the handoffs route with the key header', async () => {
+    const result = await run(['--input', handoffsExample], {
+      OPENGRIMOIRE_BASE_URL: base,
+      ALIGNMENT_CONTEXT_API_SECRET: WRITE_KEY,
+    });
+    expect(captured.map((c) => c.url)).toEqual(Array(3).fill('/api/team/v1/handoffs'));
+    expect(captured.every((c) => c.key === WRITE_KEY)).toBe(true);
+    expect(captured.map((c) => `${c.body.from_agent_id}->${c.body.to_agent_id}`)).toEqual([
+      'agent-alpha->agent-beta',
+      'agent-beta->agent-gamma',
+      'agent-gamma->agent-alpha',
+    ]);
+    expect(captured.every((c) => !('source' in c.body))).toBe(true);
+    expect(result.stdout).toContain('handoff agent-alpha->agent-beta -> 201');
+    expect(result.stdout).toContain('handoff agent-gamma->agent-alpha -> 400 contains_email (task)');
+    expect(result.stdout).toContain('2 accepted, 1 rejected');
+    expect(result.code).toBe(1);
+    expect(result.stdout + result.stderr).not.toContain(WRITE_KEY);
+  });
+
+  it('posts agents first, then handoffs, when the file has both', async () => {
+    const file = path.join(tempDir, 'both.json');
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        schema_version: 1,
+        agents: [{ agent_id: 'agent-alpha', name: 'agent-alpha' }],
+        handoffs: [{ from_agent_id: 'agent-alpha', to_agent_id: 'agent-beta', kind: 'brief', at: '2026-12-03T00:00:00Z' }],
+      }),
+    );
+    const result = await run(['--input', file], { OPENGRIMOIRE_BASE_URL: base, ALIGNMENT_CONTEXT_API_SECRET: WRITE_KEY });
+    expect(captured.map((c) => c.url)).toEqual(['/api/team/v1/status', '/api/team/v1/handoffs']);
+    expect(result.code).toBe(0);
+  });
+
+  it('handoffs dry run sends nothing; non-array handoffs and non-loopback targets are refused', async () => {
+    const dry = await run(['--input', handoffsExample, '--dry-run'], { OPENGRIMOIRE_BASE_URL: base });
+    expect(dry.code).toBe(0);
+    expect(dry.stdout).toContain('dry run OK (0 record(s), 3 handoff(s)');
+    const remote = await run(['--input', handoffsExample], {
+      OPENGRIMOIRE_BASE_URL: 'http://192.0.2.10:3001',
+      ALIGNMENT_CONTEXT_API_SECRET: WRITE_KEY,
+    });
+    expect(remote.code).toBe(2);
+    const file = path.join(tempDir, 'bad-handoffs.json');
+    fs.writeFileSync(file, JSON.stringify({ schema_version: 1, handoffs: {} }));
+    const bad = await run(['--input', file], { OPENGRIMOIRE_BASE_URL: base, ALIGNMENT_CONTEXT_API_SECRET: WRITE_KEY });
+    expect(bad.code).toBe(2);
+    expect(captured).toHaveLength(0);
+  });
+
+  it('handoffs example holds placeholder agents only', () => {
+    const input = JSON.parse(fs.readFileSync(handoffsExample, 'utf8'));
+    expect(input.schema_version).toBe(1);
+    for (const h of input.handoffs) {
+      expect(h.from_agent_id).toMatch(/^agent-(alpha|beta|gamma)$/);
+      expect(h.to_agent_id).toMatch(/^agent-(alpha|beta|gamma)$/);
+    }
   });
 
   it('reads only its input file (no transcript access)', () => {

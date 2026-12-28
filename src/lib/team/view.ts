@@ -1,3 +1,5 @@
+import type { TeamHandoffEdge } from '@/lib/storage/repositories/team-handoffs';
+import type { TeamHandoffKind } from './handoff-schema';
 import { TEAM_SCHEMA_VERSION, type TeamAgentState, type TeamStatusRecord } from './schema';
 import type { TeamStatusSource } from './source';
 
@@ -5,9 +7,15 @@ import type { TeamStatusSource } from './source';
  * Why a value is null. Missing data is never guessed: the field stays null and this map says why.
  * - not_reported: the agent's latest record left the field out (or sent null).
  * - no_status_records: nothing has been posted yet.
- * - handoffs_not_collected: graph edges arrive with piece 3 (handoffs); none are built in v1.
+ * - no_handoff_records: the graph has no edges because no handoff has been posted yet.
+ * - no_status_record: a graph node that only appears as a handoff endpoint; it has no status
+ *   record, so its label falls back to its agent_id and its state is null.
  */
-export type TeamSourceMissingReason = 'not_reported' | 'no_status_records' | 'handoffs_not_collected';
+export type TeamSourceMissingReason =
+  | 'not_reported'
+  | 'no_status_records'
+  | 'no_handoff_records'
+  | 'no_status_record';
 
 export type TeamAgentRow = {
   agent_id: string;
@@ -33,8 +41,15 @@ export type TeamStateResponse = {
 export type TeamGraphResponse = {
   schema_version: typeof TEAM_SCHEMA_VERSION;
   generated_at: string;
-  nodes: { id: string; label: string; type: 'agent'; state: TeamAgentState | null }[];
-  edges: { source: string; target: string; type: string }[];
+  nodes: {
+    id: string;
+    label: string;
+    type: 'agent';
+    state: TeamAgentState | null;
+    /** Present only for a node with no status record (`no_status_record`). */
+    source_missing?: { status: 'no_status_record' };
+  }[];
+  edges: { source: string; target: string; type: TeamHandoffKind; count: number; last_at: string }[];
   source_missing: Record<string, TeamSourceMissingReason> | null;
 };
 
@@ -83,15 +98,57 @@ export function buildTeamState(latest: TeamStatusRecord[], now: Date = new Date(
   };
 }
 
-/** Nodes are keyed by agent_id and labelled by name. Edges stay empty until handoffs (piece 3). */
-export function buildTeamGraph(latest: TeamStatusRecord[], now: Date = new Date()): TeamGraphResponse {
-  const missing: Record<string, TeamSourceMissingReason> = { edges: 'handoffs_not_collected' };
-  if (!latest.length) missing.nodes = 'no_status_records';
+/**
+ * Nodes are keyed by agent_id and labelled by name. Every agent with a status record is a node.
+ * An agent that appears only as a handoff endpoint (from or to) is added as a node with
+ * `label = agent_id`, `state: null` and `source_missing.status = 'no_status_record'`, so every
+ * edge endpoint is a node. Nodes with a status record keep the status-list order; endpoint-only
+ * nodes follow, sorted by agent_id.
+ *
+ * Edges come from handoff records, aggregated per (from, to, kind) with `count` and `last_at`
+ * (latest handoff time). With no handoffs, edges is [] and source_missing.edges is
+ * 'no_handoff_records'.
+ */
+export function buildTeamGraph(
+  latest: TeamStatusRecord[],
+  handoffEdges: TeamHandoffEdge[] = [],
+  now: Date = new Date(),
+): TeamGraphResponse {
+  const nodes: TeamGraphResponse['nodes'] = latest.map((r) => ({
+    id: r.agent_id,
+    label: r.name,
+    type: 'agent',
+    state: r.state,
+  }));
+  const known = new Set(nodes.map((n) => n.id));
+  const endpointOnly = new Set<string>();
+  for (const edge of handoffEdges) {
+    for (const id of [edge.source, edge.target]) {
+      if (!known.has(id)) endpointOnly.add(id);
+    }
+  }
+  nodes.push(...Array.from(endpointOnly).sort().map((id) => ({
+    id,
+    label: id,
+    type: 'agent' as const,
+    state: null,
+    source_missing: { status: 'no_status_record' as const },
+  })));
+
+  const missing: Record<string, TeamSourceMissingReason> = {};
+  if (!handoffEdges.length) missing.edges = 'no_handoff_records';
+  if (!nodes.length) missing.nodes = 'no_status_records';
   return {
     schema_version: TEAM_SCHEMA_VERSION,
     generated_at: now.toISOString(),
-    nodes: latest.map((r) => ({ id: r.agent_id, label: r.name, type: 'agent', state: r.state })),
-    edges: [],
-    source_missing: missing,
+    nodes,
+    edges: handoffEdges.map((e) => ({
+      source: e.source,
+      target: e.target,
+      type: e.type,
+      count: e.count,
+      last_at: e.last_at,
+    })),
+    source_missing: Object.keys(missing).length ? missing : null,
   };
 }

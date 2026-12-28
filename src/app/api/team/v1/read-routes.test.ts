@@ -194,7 +194,7 @@ describe('team read routes', () => {
     });
   });
 
-  it('graph: nodes keyed by agent_id and labelled by name, empty edges until handoffs', async () => {
+  it('graph: nodes keyed by agent_id and labelled by name, no edges before any handoff', async () => {
     const { get, POST } = await load();
     await POST(write({ agent_id: 'agent-alpha', name: 'Agent Alpha', state: 'working' }));
     await POST(write({ agent_id: 'agent-beta', name: 'Agent Beta' }));
@@ -205,7 +205,7 @@ describe('team read routes', () => {
       { id: 'agent-beta', label: 'Agent Beta', type: 'agent', state: null },
     ]);
     expect(json.edges).toEqual([]);
-    expect(json.source_missing).toEqual({ edges: 'handoffs_not_collected' });
+    expect(json.source_missing).toEqual({ edges: 'no_handoff_records' });
   });
 
   it('history: newest first, paginated, filterable, every record kept', async () => {

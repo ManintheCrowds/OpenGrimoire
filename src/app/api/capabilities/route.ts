@@ -273,7 +273,13 @@ const CAPABILITIES = {
       path: '/api/team/v1/graph',
       methods: ['GET'],
       auth:
-        'BRAIN_MAP_SECRET required (503 when unset): x-brain-map-key matching secret, OpenGrimoire operator session cookie, or x-dashboard-read-key matching OPENGRIMOIRE_DASHBOARD_READ_KEY (same read gate as brain map). Nodes keyed by agent_id; edges empty until handoffs',
+        'BRAIN_MAP_SECRET required (503 when unset): x-brain-map-key matching secret, OpenGrimoire operator session cookie, or x-dashboard-read-key matching OPENGRIMOIRE_DASHBOARD_READ_KEY (same read gate as brain map). Nodes keyed by agent_id; edges are handoffs aggregated per (from, to, kind)',
+    },
+    {
+      path: '/api/team/v1/handoffs',
+      methods: ['POST'],
+      auth:
+        'ALIGNMENT_CONTEXT_API_SECRET required (503 when unset): x-alignment-context-key (x-dashboard-read-key is refused with 403). Append-only handoff record, metadata only (from, to, kind, at, optional short label); source is set by the server; see docs/TEAM_COLLECTOR.md',
     },
     {
       path: '/api/team/v1/history',

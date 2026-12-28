@@ -59,6 +59,7 @@ const REQUIRED_IN_OPENAPI = [
   '/api/bots/{id}',
   '/api/bots/heartbeat',
   '/api/team/v1/status',
+  '/api/team/v1/handoffs',
   '/api/team/v1/state',
   '/api/team/v1/graph',
   '/api/team/v1/history',

@@ -68,10 +68,26 @@ export async function writeBrainMapSourcesConfig(
   return next;
 }
 
+/** Server-only graph storage. Never place these files under public/. */
+export const BRAIN_MAP_GRAPH_DIR = 'server-data/brain-map';
+
+export const LEGACY_BRAIN_MAP_MIGRATION_ERROR =
+  'Move public/brain-map-graph.local.json to server-data/brain-map/brain-map-graph.local.json. See server-data/brain-map/README.md.';
+
+/** A leftover personal graph must not be served from public/ or silently replaced by the sample. */
+export function hasLegacyLocalBrainMap(): boolean {
+  return existsSync(join(process.cwd(), 'public', 'brain-map-graph.local.json'));
+}
+
+export function brainMapGraphPaths(): { localPath: string; defaultPath: string } {
+  return {
+    localPath: join(process.cwd(), 'server-data', 'brain-map', 'brain-map-graph.local.json'),
+    defaultPath: join(process.cwd(), 'server-data', 'brain-map', 'brain-map-graph.json'),
+  };
+}
+
 export function resolveActiveGraphPath(): { path: string; source: 'local' | 'default' } {
-  const publicDir = join(process.cwd(), 'public');
-  const localPath = join(publicDir, 'brain-map-graph.local.json');
-  const defaultPath = join(publicDir, 'brain-map-graph.json');
+  const { localPath, defaultPath } = brainMapGraphPaths();
   if (existsSync(localPath)) return { path: localPath, source: 'local' };
   return { path: defaultPath, source: 'default' };
 }

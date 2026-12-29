@@ -1,9 +1,12 @@
 'use client';
 
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
+import { brainMapNodeLabel } from './brainMapLabel';
+import { renderBrainMapTooltip } from './brainMapTooltip';
 import * as d3Force from 'd3-force';
 import { select, zoom, drag } from 'd3';
 import { BrainMapSourcesPanel } from '@/components/BrainMap/BrainMapSourcesPanel';
+import { applyEvidenceOverlay, mergeAlignmentClaimHubs } from './brainMapEvidence';
 import { mergeBrainMapChunks, type BrainMapChunkPayload } from './brainMapChunks';
 
 const GROUP_COLORS: Record<string, string> = {
@@ -21,6 +24,7 @@ const SESSION_COLORS: Record<string, string> = {
   publishing: '#22c55e',
   infrastructure: '#60a5fa',
   research: '#f97316',
+  evidence: '#0d9488',
   general: '#6b7280',
 };
 
@@ -47,6 +51,10 @@ export interface BrainMapNode {
   compass_axis?: string;
   grimoire_tags?: string[];
   insight_level?: string;
+  /** Claim hub text when insight_level is claim */
+  claim_text?: string;
+  /** Supporting cites for claim hubs (evidence overlay) */
+  claim_cites?: Array<{ path: string; quote?: string; source_file?: string }>;
   affect_overlay?: BrainMapAffectOverlay;
   intent_artifacts?: BrainMapIntentArtifacts;
 }
@@ -238,6 +246,8 @@ export default function BrainMapGraph() {
   const [reloadToken, setReloadToken] = useState(0);
   const [affectOverlayMode, setAffectOverlayMode] = useState<AffectOverlayMode>('off');
   const [affectFilterOnly, setAffectFilterOnly] = useState(false);
+  const [evidenceOverlayOn, setEvidenceOverlayOn] = useState(false);
+  const [alignmentBoost, setAlignmentBoost] = useState<BrainMapData | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   /** True when API returned 200 but no nodes (empty build); UI shows placeholder graph — use All/State layer, or rebuild JSON. */
   const [placeholderFromEmptyApi, setPlaceholderFromEmptyApi] = useState(false);
@@ -245,11 +255,8 @@ export default function BrainMapGraph() {
 
   useEffect(() => {
     let cancelled = false;
-    const headers: HeadersInit = {};
-    // Legacy: optional obfuscation token in bundle — prefer operator login + session for gated graphs.
-    if (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_BRAIN_MAP_SECRET) {
-      headers['x-brain-map-key'] = process.env.NEXT_PUBLIC_BRAIN_MAP_SECRET;
-    }
+    // The graph key is server-side only. Any NEXT_PUBLIC_* value would be compiled into the
+    // browser bundle, so the UI authenticates with the operator session cookie instead.
     setLoading(true);
     setError(null);
     const chunkSize = 500;
@@ -257,7 +264,7 @@ export default function BrainMapGraph() {
       chunkIndex: number
     ): Promise<BrainMapChunk & { hasMoreNodes?: boolean; hasMoreEdges?: boolean }> => {
       const url = `/api/brain-map/graph?chunkSize=${chunkSize}&chunkIndex=${chunkIndex}`;
-      const res = await fetch(url, { headers, credentials: 'include', cache: 'default' });
+      const res = await fetch(url, { credentials: 'same-origin', cache: 'default' });
       if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
       return res.json();
     };
@@ -298,9 +305,43 @@ export default function BrainMapGraph() {
     };
   }, [reloadToken]);
 
+  useEffect(() => {
+    if (!evidenceOverlayOn || !data) {
+      setAlignmentBoost(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        // Session-authorized BFF: the public route needs x-alignment-context-key, which browsers never send.
+        const res = await fetch('/api/admin/alignment-context?limit=100', {
+          credentials: 'include',
+          cache: 'no-store',
+        });
+        if (cancelled) return;
+        if (!res.ok) {
+          console.warn(`[brain-map] alignment hubs unavailable: ${res.status}`);
+          return;
+        }
+        const json = (await res.json()) as {
+          items?: Array<{ id: string; title?: string | null; body?: string | null; linked_node_id?: string | null }>;
+        };
+        if (cancelled || !json.items?.length) return;
+        setAlignmentBoost(mergeAlignmentClaimHubs(data, json.items));
+      } catch {
+        /* soft-fail: builder claims still work without alignment API */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [evidenceOverlayOn, data, reloadToken]);
+
   const filteredData = useMemo(() => {
     if (!data) return null;
-    const byLayer = filterGraphByLayer(data, layerFilter);
+    const withAlignment = evidenceOverlayOn && alignmentBoost ? alignmentBoost : data;
+    const byEvidence = applyEvidenceOverlay(withAlignment, evidenceOverlayOn);
+    const byLayer = filterGraphByLayer(byEvidence, layerFilter);
     if (!affectFilterOnly) return byLayer;
     const ids = new Set(byLayer.nodes.filter(hasAffectSignals).map((n) => n.id));
     return {
@@ -308,7 +349,7 @@ export default function BrainMapGraph() {
       nodes: byLayer.nodes.filter((n) => ids.has(n.id)),
       edges: byLayer.edges.filter((e) => ids.has(e.source) && ids.has(e.target)),
     };
-  }, [data, layerFilter, affectFilterOnly]);
+  }, [data, layerFilter, affectFilterOnly, evidenceOverlayOn, alignmentBoost]);
 
   const maxUnresolvedQuestions = useMemo(
     () =>
@@ -368,7 +409,16 @@ export default function BrainMapGraph() {
 
     select(svgRef.current).selectAll('*').remove();
 
-    const nodes: GraphNode[] = filteredData.nodes.map((n) => ({ ...n, x: layoutPositions[n.id]?.x ?? 0, y: layoutPositions[n.id]?.y ?? 0 }));
+    // Seed unplaced nodes around the centre (not the 0,0 corner) so the first frame is on screen.
+    const nodes: GraphNode[] = filteredData.nodes.map((n, i) => {
+      const angle = i * 2.399963; // golden angle spiral
+      const radius = 10 * Math.sqrt(i + 1);
+      return {
+        ...n,
+        x: layoutPositions[n.id]?.x ?? width / 2 + radius * Math.cos(angle),
+        y: layoutPositions[n.id]?.y ?? height / 2 + radius * Math.sin(angle),
+      };
+    });
     const links: GraphLink[] = filteredData.edges.map((e) => ({
       ...e,
       source: nodes.find((nn) => nn.id === e.source) ?? e.source,
@@ -382,7 +432,10 @@ export default function BrainMapGraph() {
         d3Force.forceLink<GraphNode, GraphLink>(links).id((d) => d.id).distance(80)
       )
       .force('charge', d3Force.forceManyBody().strength(-200))
-      .force('center', d3Force.forceCenter(width / 2, height / 2));
+      .force('center', d3Force.forceCenter(width / 2, height / 2))
+      // Gentle pull toward the middle keeps disconnected nodes from drifting off-screen.
+      .force('x', d3Force.forceX(width / 2).strength(0.06))
+      .force('y', d3Force.forceY(height / 2).strength(0.06));
 
     const svg = select(svgRef.current);
     const g = svg.append('g');
@@ -408,6 +461,7 @@ export default function BrainMapGraph() {
       .selectAll<SVGCircleElement, GraphNode>('circle')
       .data(nodes)
       .join('circle')
+      .attr('data-node-id', (d) => d.id)
       .attr('r', (d) => {
         const base = 4 + Math.min(d.accessCount, 8);
         if (affectOverlayMode === 'off') return base;
@@ -460,10 +514,15 @@ export default function BrainMapGraph() {
       .selectAll('text')
       .data(nodes)
       .join('text')
-      .attr('font-size', 10)
+      .attr('font-size', 11)
+      // Light text with a dark halo stays readable on the dark canvas and on light themes.
+      .attr('fill', '#e5e7eb')
+      .attr('stroke', '#111827')
+      .attr('stroke-width', 3)
+      .attr('paint-order', 'stroke')
       .attr('dx', 8)
       .attr('dy', 4)
-      .text((d) => d.id.split('/').pop() ?? d.id)
+      .text((d) => brainMapNodeLabel(d))
       .style('pointer-events', 'none')
       .style('opacity', 0.9);
 
@@ -471,33 +530,12 @@ export default function BrainMapGraph() {
     const tooltip = select('body').append('div').attr('class', 'brain-map-tooltip').style('position', 'absolute').style('visibility', 'hidden').style('background', 'rgba(0,0,0,0.8)').style('color', '#fff').style('padding', '8px 12px').style('border-radius', '4px').style('font-size', '12px').style('z-index', '9999').style('pointer-events', 'none');
 
     node
-      .on('mouseover', (event, d) => {
-        const extra: string[] = [];
-        if (d.layer) extra.push(`Layer: ${d.layer}`);
-        if (d.constraint) extra.push(`Constraint: ${d.constraint}`);
-        if (d.provenance) extra.push(`Provenance: ${d.provenance}`);
-        if (d.risk_tier) extra.push(`Risk: ${d.risk_tier}`);
-        if (d.review_status) extra.push(`Review: ${d.review_status}`);
-        if (typeof d.trust_score === 'number') extra.push(`Trust: ${d.trust_score}`);
-        if (d.compass_axis) extra.push(`Axis: ${d.compass_axis}`);
-        if (d.grimoire_tags?.length) extra.push(`Tags: ${d.grimoire_tags.join(', ')}`);
-        if (d.insight_level) extra.push(`Insight: ${d.insight_level}`);
-        if (d.affect_overlay) {
-          if (typeof d.affect_overlay.concern_level === 'number') extra.push(`Concern: ${d.affect_overlay.concern_level}`);
-          if (typeof d.affect_overlay.need_urgency === 'number') extra.push(`Urgency: ${d.affect_overlay.need_urgency}`);
-          if (typeof d.affect_overlay.accomplishment_momentum === 'number')
-            extra.push(`Momentum: ${d.affect_overlay.accomplishment_momentum}`);
-          if (typeof d.affect_overlay.unresolved_question_count === 'number')
-            extra.push(`Unresolved Q: ${d.affect_overlay.unresolved_question_count}`);
-          if (typeof d.affect_overlay.confidence_drift === 'number')
-            extra.push(`Confidence drift: ${d.affect_overlay.confidence_drift}`);
+      .on('mouseover', (_event, d) => {
+        const tooltipElement = tooltip.node();
+        if (tooltipElement) {
+          renderBrainMapTooltip(tooltipElement, d);
+          tooltip.style('visibility', 'visible');
         }
-        const tail = extra.length ? `<br/>${extra.join('<br/>')}` : '';
-        tooltip
-          .style('visibility', 'visible')
-          .html(
-            `<strong>${d.path}</strong><br/>Group: ${d.group}<br/>Access count: ${d.accessCount}${tail}`
-          );
       })
       .on('mousemove', (event) => {
         tooltip.style('top', `${event.pageY + 10}px`).style('left', `${event.pageX + 10}px`);
@@ -623,8 +661,9 @@ export default function BrainMapGraph() {
         )}
         {error && (
           <p className="mt-2 text-sm text-amber-800" role="alert">
-            Could not load graph from API ({error}). Showing a placeholder map. Check the generated JSON file,
-            `BRAIN_MAP_SECRET`, and the `/api/brain-map/graph` route.
+            Could not load graph from API ({error}). Showing a placeholder map. Sign in as the operator at
+            /login (the graph needs an operator session), and check that `BRAIN_MAP_SECRET` is set on the
+            server and the generated JSON file exists.
           </p>
         )}
         {placeholderFromEmptyApi && (
@@ -732,6 +771,15 @@ export default function BrainMapGraph() {
             <span className="hidden text-gray-300 sm:inline" aria-hidden>
               |
             </span>
+            <label className="flex items-center gap-2 text-sm text-gray-700">
+              <input
+                type="checkbox"
+                checked={evidenceOverlayOn}
+                onChange={(event) => setEvidenceOverlayOn(event.target.checked)}
+                data-testid="evidence-overlay-checkbox"
+              />
+              Evidence overlay
+            </label>
             <span className="w-full text-xs font-medium uppercase tracking-wide text-gray-500 sm:w-auto">Affect overlay</span>
             <select
               aria-label="Affect overlay metric"
@@ -784,8 +832,14 @@ export default function BrainMapGraph() {
       </div>
       <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto" data-testid="brain-map-graph">
         {viewMode === 'graph' && (
-          <div id="brain-map-graph-panel" role="tabpanel" aria-labelledby="tab-graph" className="h-full w-full">
-            <svg ref={svgRef} className="h-full w-full" aria-label="Context graph visualization" />
+          <div id="brain-map-graph-panel" role="tabpanel" aria-labelledby="tab-graph" className="h-full min-h-[480px] w-full">
+            {/* Explicit min height: inside the flex column the svg otherwise collapses to 0px and nothing draws. */}
+            <svg
+              ref={svgRef}
+              className="block h-full min-h-[480px] w-full"
+              data-testid="brain-map-svg"
+              aria-label="Context graph visualization"
+            />
           </div>
         )}
         {viewMode === 'table' && (
@@ -924,6 +978,32 @@ export default function BrainMapGraph() {
             <p className="mt-1 text-xs text-gray-600">
               Node: <code className="rounded bg-gray-100 px-1">{selectedNode.path}</code>
             </p>
+            {(selectedNode.insight_level === 'claim' || selectedNode.claim_cites?.length) && (
+              <div className="mt-3 text-sm" data-testid="claim-evidence-panel">
+                <p className="font-medium text-gray-900">Claim evidence</p>
+                {selectedNode.claim_text && (
+                  <p className="mt-1 text-gray-800">{selectedNode.claim_text}</p>
+                )}
+                {selectedNode.claim_cites && selectedNode.claim_cites.length > 0 ? (
+                  <ul className="ml-4 mt-2 list-disc text-gray-700">
+                    {selectedNode.claim_cites.map((cite, idx) => (
+                      <li key={`${cite.path}-${idx}`}>
+                        <code className="rounded bg-gray-100 px-1 text-xs">{cite.path}</code>
+                        {cite.quote ? (
+                          <span className="block text-xs text-gray-600">&ldquo;{cite.quote}&rdquo;</span>
+                        ) : (
+                          <span className="block text-xs text-gray-500">No quote on cite</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-xs text-gray-500" data-testid="claim-no-evidence">
+                    No matching local evidence exists. Nothing cited.
+                  </p>
+                )}
+              </div>
+            )}
             {selectedNode.affect_overlay && (
               <div className="mt-2 text-xs text-gray-700">
                 {(['concern_level', 'need_urgency', 'accomplishment_momentum', 'unresolved_question_count', 'confidence_drift'] as AffectMetricKey[]).map((key) => (

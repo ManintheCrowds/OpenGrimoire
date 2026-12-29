@@ -1,23 +1,33 @@
 import { NextResponse } from 'next/server';
 import { readFile } from 'fs/promises';
-import { join } from 'path';
 import { createHash } from 'crypto';
 import { authorizeBrainMapRequest } from '@/lib/brain-map/request-auth';
+import {
+  brainMapGraphPaths,
+  hasLegacyLocalBrainMap,
+  LEGACY_BRAIN_MAP_MIGRATION_ERROR,
+} from '@/lib/brain-map/sources-config';
 
 /**
- * Serves brain-map graph JSON. Prefers `public/brain-map-graph.local.json` when present
- * (vault + merged personal builds; gitignored by default), else `public/brain-map-graph.json`.
- * When BRAIN_MAP_SECRET is set: allow `x-brain-map-key` matching the secret, or a valid
- * OpenGrimoire operator session cookie (browser UI after login). Anonymous requests without
- * the header are rejected.
+ * Serves brain-map graph JSON. Prefers `server-data/brain-map/brain-map-graph.local.json` when present
+ * (vault + merged personal builds; gitignored by default), else `server-data/brain-map/brain-map-graph.json`.
+ * Fail closed: 503 when BRAIN_MAP_SECRET is unset. When set, allow `x-brain-map-key` matching
+ * the secret, or a valid OpenGrimoire operator session cookie (browser UI after login). Anything
+ * else is a 401. The key is never read from the query string. Responses are `private` because
+ * they are authenticated.
  */
 export async function GET(request: Request) {
   const gate = await authorizeBrainMapRequest(request);
   if (!gate.ok) return gate.response;
 
-  const publicDir = join(process.cwd(), 'public');
-  const localPath = join(publicDir, 'brain-map-graph.local.json');
-  const defaultPath = join(publicDir, 'brain-map-graph.json');
+  if (hasLegacyLocalBrainMap()) {
+    return NextResponse.json(
+      { error: LEGACY_BRAIN_MAP_MIGRATION_ERROR },
+      { status: 503, headers: { 'Cache-Control': 'private, no-store' } },
+    );
+  }
+
+  const { localPath, defaultPath } = brainMapGraphPaths();
 
   try {
     let raw: string;
@@ -38,7 +48,7 @@ export async function GET(request: Request) {
         status: 304,
         headers: {
           ETag: etag,
-          'Cache-Control': 'public, max-age=0, must-revalidate',
+          'Cache-Control': 'private, max-age=0, must-revalidate',
         },
       });
     }
@@ -59,7 +69,7 @@ export async function GET(request: Request) {
       return NextResponse.json(chunked, {
         headers: {
           ETag: etag,
-          'Cache-Control': 'public, max-age=0, must-revalidate',
+          'Cache-Control': 'private, max-age=0, must-revalidate',
           'X-Graph-Fingerprint': fingerprint,
         },
       });
@@ -68,13 +78,13 @@ export async function GET(request: Request) {
     return NextResponse.json(graph, {
       headers: {
         ETag: etag,
-        'Cache-Control': 'public, max-age=0, must-revalidate',
+        'Cache-Control': 'private, max-age=0, must-revalidate',
         'X-Graph-Fingerprint': fingerprint,
       },
     });
   } catch {
     return NextResponse.json(
-      { error: 'Graph not found. Run: python .cursor/scripts/build_brain_map.py' },
+      { error: 'Graph not found. Run: npm run graph:build' },
       { status: 404 }
     );
   }

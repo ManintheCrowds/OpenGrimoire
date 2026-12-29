@@ -156,6 +156,14 @@ export default function AdminClarificationQueuePage() {
           </a>{' '}
           profile flow.
         </p>
+        <p
+          className="mt-4 rounded border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+          role="note"
+          data-testid="clarification-advisory-notice"
+        >
+          Resolving an item here is advisory only. It does not authorize irreversible actions. Those
+          still require explicit approval in chat.
+        </p>
 
         {loadError && (
           <p className="mt-4 text-red-600" role="alert">

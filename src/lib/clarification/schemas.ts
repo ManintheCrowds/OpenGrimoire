@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isTeamAgentId } from '../team/schema';
 
 export const clarificationOptionSchema = z.object({
   id: z.string().min(1).max(256),
@@ -15,6 +16,19 @@ export const clarificationAgentMetadataSchema = z
     harnessRunId: z.string().max(512).optional(),
     toolCallId: z.string().max(512).optional(),
     opengrimoireRef: z.string().max(512).optional(),
+    /**
+     * Asking bot. Same rules as team status `agent_id`: lowercase slug or canonical lowercase UUID.
+     * Display names are not accepted; they change.
+     */
+    agent_id: z
+      .string()
+      .refine((value) => isTeamAgentId(value), { message: 'invalid agent_id' })
+      .optional(),
+    /**
+     * Set when the asking bot labeled this question advisory. A resolution is advisory either way:
+     * it never authorizes an irreversible action.
+     */
+    advisory_only: z.boolean().optional(),
   })
   .passthrough();
 

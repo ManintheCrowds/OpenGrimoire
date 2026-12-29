@@ -1,10 +1,26 @@
 # Dependencies
 node_modules
 
-# Environment and secrets
+# Environment and secrets. Keys (BRAIN_MAP_SECRET, ALIGNMENT_CONTEXT_API_SECRET, OPENGRIMOIRE_SESSION_SECRET, ...)
+# come from the process environment or a vault at runtime. Never commit them; only .env.example is tracked.
 .env
-.env.local
+.env.*
+!.env.example
 .env*.local
+*.env.local
+.envrc
+# Local key / credential files
+*.key
+*.pem
+*.p12
+*.pfx
+.graph-key
+.graph-key.*
+graph-key*
+.opengrimoire-keys*
+secrets/
+.secrets/
+.vault/
 
 # Build and cache
 .next
@@ -16,8 +32,12 @@ out
 npm-debug.log
 
 # Local / personal brain map (vault merges; not committed by default)
+server-data/brain-map/brain-map-graph.local.json
+# Operator/e2e backups of graph JSON
+server-data/brain-map/brain-map-graph.json.*
+server-data/brain-map/brain-map-graph.local.json.*
+# Legacy locations: keep leftover personal data out of commits until it is moved.
 public/brain-map-graph.local.json
-# Operator/e2e backups of graph JSON under public/ (must not be world-readable static files)
 public/brain-map-graph.json.*
 public/brain-map-graph.local.json.*
 

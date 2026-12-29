@@ -19,7 +19,7 @@
 
 1. **Prerequisites**
    ```bash
-   # Check Node.js version (required: 18.x or later)
+   # Check Node.js version (required: 22.24.0, see .nvmrc)
    node --version
    
    # Check npm version
@@ -56,7 +56,8 @@ Never commit `.env.local`. Use [.env.example](../../.env.example) as the source 
 NEXT_PUBLIC_APP_URL=http://localhost:3001
 OPENGRIMOIRE_SESSION_SECRET=change-me-long-random
 OPENGRIMOIRE_ADMIN_PASSWORD=change-me
-ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL=true
+ALIGNMENT_CONTEXT_API_SECRET=change-me-long-random
+BRAIN_MAP_SECRET=change-me-long-random
 NODE_ENV=development
 
 # Autoresearch observability (OG-OC-17) — optional; defaults to ../MiscRepos/.cursor/state/
@@ -913,7 +914,7 @@ Operator **`/admin/*`** routes use a **signed HTTP-only cookie** after `POST /ap
 
 ```dockerfile
 # Dockerfile
-FROM node:18-alpine AS base
+FROM node:22.24.0-alpine AS base
 
 # Install dependencies only when needed
 FROM base AS deps
@@ -944,15 +945,23 @@ RUN adduser --system --uid 1001 nextjs
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/serve.mjs ./scripts/serve.mjs
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/lib ./scripts/lib
 
 USER nextjs
 
 EXPOSE 3000
 
 ENV PORT 3000
-ENV HOSTNAME "0.0.0.0"
+# Loopback by default. The launcher ignores HOSTNAME and refuses a non-loopback bind unless
+# you opt in. The real Dockerfile opts in, because a container must listen on all interfaces
+# for a published port to reach it:
+#   ENV OPENGRIMOIRE_HOST "0.0.0.0"
+#   ENV OPENGRIMOIRE_ALLOW_NONLOOPBACK "1"
+# If you opt in, publish on the host's loopback only: docker run -p 127.0.0.1:3000:3000 ...
+ENV OPENGRIMOIRE_HOST "127.0.0.1"
 
-CMD ["node", "server.js"]
+CMD ["node", "scripts/serve.mjs", "standalone"]
 ```
 
 ### Environment-specific configuration
@@ -976,7 +985,7 @@ jobs:
       - uses: actions/checkout@v3
       - uses: actions/setup-node@v3
         with:
-          node-version: '18'
+          node-version-file: '.nvmrc'
           cache: 'npm'
       
       - run: npm ci

@@ -2,6 +2,7 @@ import 'server-only';
 
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
+import { refuseDashboardReadKey } from '@/lib/auth/dashboard-read-key';
 import {
   OPENGRIMOIRE_SESSION_COOKIE,
   verifyAdminSessionToken,
@@ -25,11 +26,14 @@ export type SurveyReadGateResult =
  * [DEPLOYMENT.md](../../../DEPLOYMENT.md) and [admin/SURVEY_READ_GATING_RUNBOOK.md](../../../docs/admin/SURVEY_READ_GATING_RUNBOOK.md).
  */
 export async function checkSurveyReadGate(request: Request): Promise<SurveyReadGateResult> {
+  const readKeyRefusal = refuseDashboardReadKey(request, 'survey_read');
+  if (readKeyRefusal) return readKeyRefusal;
+
   if (process.env.NODE_ENV !== 'production') {
     return { ok: true };
   }
 
-  const token = cookies().get(OPENGRIMOIRE_SESSION_COOKIE)?.value;
+  const token = (await cookies()).get(OPENGRIMOIRE_SESSION_COOKIE)?.value;
   const session = await verifyAdminSessionToken(token);
 
   const decision = decideSurveyReadAccess({

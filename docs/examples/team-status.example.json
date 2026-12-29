@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "agents": [
+    {
+      "agent_id": "agent-alpha",
+      "name": "agent-alpha",
+      "topic": "topic-one",
+      "task": "drafting topic-one",
+      "state": "working",
+      "blocker": null,
+      "waiting_on_andre": { "flag": false, "ask": null },
+      "last_activity_at": "2026-12-03T00:15:00-06:00"
+    },
+    {
+      "agent_id": "agent-beta",
+      "name": "agent-beta",
+      "topic": "topic-two",
+      "task": "review of topic-two",
+      "state": "waiting",
+      "blocker": null,
+      "waiting_on_andre": { "flag": true, "ask": "approve topic-two" },
+      "last_activity_at": "2026-12-03T00:05:00-06:00"
+    },
+    {
+      "agent_id": "agent-gamma",
+      "name": "agent-gamma",
+      "state": "idle"
+    }
+  ]
+}

@@ -16,7 +16,7 @@ When anything conflicts, resolve in this order:
 
 **Dev / mock UI routes (non-contractual):** Pages under **`/test`**, **`/test-chord`**, **`/test-context`**, **`/test-sqlite`**, and similar **`/test*`** prefixes are **not** part of the REST or **`GET /api/capabilities`** contract. They may use fixtures, stubs, or legacy bundles; in **`NODE_ENV=production`** they return **404** unless **`OPENGRIMOIRE_ALLOW_TEST_ROUTES`** is set (see [`src/middleware.ts`](../src/middleware.ts) `TEST_ROUTE_PREFIXES`). **Do not** treat them as stable integration surfaces for harnesses—use **`/visualization`**, **`/constellation`**, and documented **`/api/*`** routes instead.
 
-**Harness integration paths (HTTP vs optional MCP):** [agent/INTEGRATION_PATHS.md](./agent/INTEGRATION_PATHS.md) — primary stack is **REST + thin CLI**. **Optional MCP is product-constrained:** any future or workspace-registered tools must be **thin wrappers** over existing HTTP routes or published CLIs only—**no** second domain layer, **no** alternate persistence, **no** business logic that bypasses the REST contract. Workspace **least-privilege** server set for OpenGrimoire work: [Arc_Forge `docs/MCP_PROFILE_OPENGRIMOIRE.md`](../../Arc_Forge/docs/MCP_PROFILE_OPENGRIMOIRE.md). Optional stub: [`scripts/mcp-opengrimoire/README.md`](../scripts/mcp-opengrimoire/README.md).
+**Harness integration paths (HTTP vs optional MCP):** [agent/INTEGRATION_PATHS.md](./agent/INTEGRATION_PATHS.md) — primary stack is **REST + thin CLI**. **Optional MCP is product-constrained:** any future or workspace-registered tools must be **thin wrappers** over existing HTTP routes or published CLIs only—**no** second domain layer, **no** alternate persistence, **no** business logic that bypasses the REST contract. Workspace **least-privilege** server set for OpenGrimoire work: [Arc_Forge `docs/MCP_PROFILE_OPENGRIMOIRE.md`](../../Arc_Forge/docs/MCP_PROFILE_OPENGRIMOIRE.md). Thin stdio MCP: [`scripts/mcp-opengrimoire/README.md`](../scripts/mcp-opengrimoire/README.md) (`npm run mcp:opengrimoire`).
 
 **Unified tool manifest (HTTP + workspace MCP):** [AGENT_TOOL_MANIFEST.md](./AGENT_TOOL_MANIFEST.md). **Trust tiers + curl examples:** [agent/HARNESS_ACTION_TIERS.md](./agent/HARNESS_ACTION_TIERS.md). **Retries:** [agent/ADR_IDEMPOTENCY_AND_RETRY.md](./agent/ADR_IDEMPOTENCY_AND_RETRY.md).
 
@@ -61,7 +61,8 @@ The Next.js app **does not** compact, summarize, or prune **agent or IDE chat tr
 | Alignment secret | Set **`ALIGNMENT_CONTEXT_API_SECRET`**; send header **`x-alignment-context-key`** on each public alignment request when enforced |
 | Clarification secret (optional) | Set **`CLARIFICATION_QUEUE_API_SECRET`**; send **`x-clarification-queue-key`** on `/api/clarification-requests` only. **When unset**, clarification uses the **same** secret and header as alignment (one key gates both surfaces). Split keys to limit blast radius if alignment automation and clarification automation are owned by different systems. |
 | Survey read escape hatch | **`ALIGNMENT_CONTEXT_KEY_ALLOWS_SURVEY_READ=true`** lets **`x-alignment-context-key`** satisfy the production gate for **`GET /api/survey/visualization`** and **`GET /api/survey/approved-qualities`** (PII). **Default off.** Prefer **`SURVEY_VISUALIZATION_API_SECRET`** + **`x-survey-visualization-key`** for read-only survey data so a leaked alignment key does not automatically imply survey PII access. **Operators:** checklist + blast-radius order in [admin/SURVEY_READ_GATING_RUNBOOK.md](./admin/SURVEY_READ_GATING_RUNBOOK.md). |
-| Brain map | **`GET /api/brain-map/graph`** only (not bare `/brain-map-graph.json`); when **`BRAIN_MAP_SECRET`** is set: **`x-brain-map-key`** matching the secret **or** operator session cookie (same-origin UI sends **`credentials: 'include'`**) |
+| Brain map | **`GET /api/brain-map/graph`** only (not bare `/brain-map-graph.json`); **`BRAIN_MAP_SECRET`** is required (503 when unset, in every environment): **`x-brain-map-key`** matching the secret **or** operator session cookie (same-origin UI sends its cookie; the key is never sent from the browser). The key is header-only; a query-string key is ignored |
+| Team status | **`POST /api/team/v1/status`** with **`x-alignment-context-key`** appends one agent status record; **`GET /api/team/v1/state`**, **`/graph`**, **`/history`** with **`x-brain-map-key`**, operator session, or the GET-only **`x-dashboard-read-key`** read it (the read key gets 403 on the POST). Append-only; `source` is server-set; free text is capped and scanned. Box-side sender: **`scripts/team-collector.mjs`**. See [TEAM_COLLECTOR.md](./TEAM_COLLECTOR.md) |
 | Operator observability (probe runs) | **`POST /api/operator-probes/ingest`** — operator session **`credentials: 'include'`** **or** **`OPERATOR_PROBE_INGEST_SECRET`** + header **`x-operator-probe-ingest-key`**. **`GET`** list / **`GET`** detail / **`DELETE`** via **`/api/admin/operator-probes`** — operator session **or**, when **`OPERATOR_PROBE_ADMIN_SECRET`** is set, **`x-operator-probe-admin-key`** (same value as env; **do not** reuse **`ALIGNMENT_CONTEXT_API_SECRET`**). UI **`/admin/observability`**. `target_host` must be on the server allowlist (see contract). |
 | Admin / operator | **`POST /api/auth/login`** with password; session cookie (**`OPENGRIMOIRE_SESSION_SECRET`**, **`OPENGRIMOIRE_ADMIN_PASSWORD`** or hash) — see [OPENGRIMOIRE_ADMIN_ROLE.md](./admin/OPENGRIMOIRE_ADMIN_ROLE.md) |
 | Survey reads (PII) in production | **`GET /api/survey/visualization`**, **`GET /api/survey/approved-qualities`** require admin session, alignment header, **`SURVEY_VISUALIZATION_API_SECRET`** + **`x-survey-visualization-key`**, or **`SURVEY_VISUALIZATION_ALLOW_PUBLIC=true`** when **`NODE_ENV=production`**. If **`NODE_ENV`** is not **`production`**, the read gate is **not** enforced (open). **Staging with real data:** use **`NODE_ENV=production`** for production semantics. Details: [ARCHITECTURE_REST_CONTRACT.md](./ARCHITECTURE_REST_CONTRACT.md) § Survey read endpoints; [admin/SURVEY_READ_GATING_RUNBOOK.md](./admin/SURVEY_READ_GATING_RUNBOOK.md) § NODE_ENV and staging. **CI / local prod matrix:** `npm run verify:survey-read-prod` ([`scripts/survey-read-gate-prod-smoke.mjs`](../scripts/survey-read-gate-prod-smoke.mjs)); workflow [`.github/workflows/survey-visualization-prod-smoke.yml`](../.github/workflows/survey-visualization-prod-smoke.yml). |
@@ -93,7 +94,8 @@ When multiple local services run from the same workspace, prefer resolving OpenG
 |--------|------|
 | `x-alignment-context-key` | Must match `ALIGNMENT_CONTEXT_API_SECRET` when that env var is set (public alignment API and, unless `CLARIFICATION_QUEUE_API_SECRET` is set, clarification queue API). |
 | `x-clarification-queue-key` | When `CLARIFICATION_QUEUE_API_SECRET` is set: must match for `/api/clarification-requests` and `/api/clarification-requests/:id` (public routes only). |
-| `x-brain-map-key` | When `BRAIN_MAP_SECRET` is set: must match for programmatic access, unless the request uses a valid operator session cookie instead (`GET /api/brain-map/graph`). |
+| `x-brain-map-key` | `BRAIN_MAP_SECRET` must be set (503 otherwise). The header must match for programmatic access, unless the request uses a valid operator session cookie instead (`GET /api/brain-map/graph`, `GET /api/brain-map/meta`). |
+| `x-dashboard-read-key` | Optional. Must match `OPENGRIMOIRE_DASHBOARD_READ_KEY` (unset = never accepted). Accepted **only** on **`GET /api/brain-map/graph`**, **`GET /api/brain-map/meta`** and **`GET /api/team/v1/state`**, **`/graph`**, **`/history`**. Any other method or route that receives this header answers **403** (writes, alignment, admin, pages), even alongside a valid session or other key. A wrong value on the read routes is **401**; a session or `x-brain-map-key` does not rescue it. It never counts as an operator session. Header only. |
 | `x-operator-probe-ingest-key` | When `OPERATOR_PROBE_INGEST_SECRET` is set: must match for **`POST /api/operator-probes/ingest`** without operator session cookie (CI/runner ingest). **Do not** reuse `ALIGNMENT_CONTEXT_API_SECRET` for this surface. |
 | `x-operator-probe-admin-key` | When `OPERATOR_PROBE_ADMIN_SECRET` is set: must match for **`GET`/`DELETE`** **`/api/admin/operator-probes`**… without operator session (harness list/delete). **Do not** reuse `ALIGNMENT_CONTEXT_API_SECRET` or the ingest secret for this surface. |
 | `x-survey-visualization-key` | When `SURVEY_VISUALIZATION_API_SECRET` is set: must match for **`GET /api/survey/visualization`** and **`GET /api/survey/approved-qualities`** in production when using the **dedicated read secret** path (preferred for automation vs widening alignment key blast radius). See [admin/SURVEY_READ_GATING_RUNBOOK.md](./admin/SURVEY_READ_GATING_RUNBOOK.md). |
@@ -111,6 +113,17 @@ curl -sS -X POST "$BASE/api/operator-probes/ingest" \
   -d '{"probe_type":"cursor_path_analysis","target_host":"api.cursor.com","runner_id":"my-laptop","runner_type":"laptop_script","summary":{"ok":true,"hops":5}}'
 ```
 
+**Routine run records** (`probe_type: "routine_run"`) use the same endpoint and auth to record that a scheduled bot routine fired, with its outcome. The body is **strict** (unknown keys → **400**) and has **no** `target_host` / `raw_blob`; rows are stored with `target_host` = `routine`. Key bots by their **stable agent id** (display names change). `reason` is a short status line (≤ 500 chars) — **never** message text, transcripts, or secrets.
+
+```bash
+curl -sS -X POST "$BASE/api/operator-probes/ingest" \
+  -H "Content-Type: application/json" \
+  -H "x-operator-probe-ingest-key: $OPERATOR_PROBE_INGEST_SECRET" \
+  -d '{"probe_type":"routine_run","runner_id":"box-collector","runner_type":"og_server","summary":{"agent_id":"<agent-id>","routine_id":"friday-raise","routine_name":"Friday raise","fired_at":"2026-11-14T15:00:00Z","finished_at":"2026-11-14T15:04:30Z","outcome":"done","reason":"Opened draft PR"}}'
+```
+
+`outcome` is one of `done` \| `nothing_to_do` \| `failed`. `/admin/observability` shows the routine label, agent id, outcome, and reason for these rows.
+
 When **`OPERATOR_PROBE_ADMIN_SECRET`** is set, list/detail/delete without a browser session:
 
 ```bash
@@ -121,11 +134,7 @@ curl -sS -X DELETE "$BASE/api/admin/operator-probes/$RUN_ID" -H "x-operator-prob
 
 ## Local development: alignment API
 
-Without `ALIGNMENT_CONTEXT_API_SECRET`, the server returns **503** unless you set:
-
-`ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL=true` (development only; never on public hosts).
-
-Alternatively, set a real `ALIGNMENT_CONTEXT_API_SECRET` and send it on each request.
+Without `ALIGNMENT_CONTEXT_API_SECRET`, the server returns **503** in every environment, and there is no insecure-local override (`ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL` is no longer read). Set `ALIGNMENT_CONTEXT_API_SECRET` in the server environment (from your vault or `.env.local`; never commit it) and send it as `x-alignment-context-key` on each request.
 
 ## Machine-readable surface
 
@@ -154,14 +163,14 @@ Replace `BASE` with your origin (e.g. `http://localhost:3001`). When a secret en
 curl -sS "$BASE/api/capabilities"
 ```
 
-**Brain map graph** (when `BRAIN_MAP_SECRET` is set — header **or** session cookie):
+**Brain map graph** (`BRAIN_MAP_SECRET` must be set on the server — header **or** session cookie):
 
 ```bash
 curl -sS -H "x-brain-map-key: $BRAIN_MAP_SECRET" "$BASE/api/brain-map/graph"
-# Logged-in browser: same-origin fetch with credentials: include (no header required).
+# Logged-in browser: same-origin fetch sends the session cookie (no header required).
 ```
 
-**List alignment context** (add header when `ALIGNMENT_CONTEXT_API_SECRET` is set; on local dev without a secret you may need `ALIGNMENT_CONTEXT_ALLOW_INSECURE_LOCAL=true` per section above):
+**List alignment context** (send the `x-alignment-context-key` header; the server needs `ALIGNMENT_CONTEXT_API_SECRET` set):
 
 ```bash
 curl -sS -H "x-alignment-context-key: $ALIGNMENT_CONTEXT_API_SECRET" \
@@ -189,9 +198,9 @@ See [agent/ALIGNMENT_CONTEXT_API.md](./agent/ALIGNMENT_CONTEXT_API.md) for `PATC
 
 **Shipped:** SQLite **`clarification_requests`** + HTTP API + operator inbox **`/admin/clarification-queue`**. Distinct from Sync Session (`POST /api/survey`). See [HITL_INTENT_SURVEY_BACKLOG.md](./HITL_INTENT_SURVEY_BACKLOG.md) (design history) and [agent/CLARIFICATION_QUEUE_API.md](./agent/CLARIFICATION_QUEUE_API.md).
 
-## Optional: thin MCP over REST (backlog)
+## Optional: thin MCP over REST
 
-No first-party OpenGrimoire MCP server ships in-repo. A **future** MCP could expose only thin wrappers (`alignment_context_list`, `alignment_context_create`, `brain_map_graph_get`) around existing HTTP routes — **no** second domain layer, **no** shadow database, **no** transcript store. **Reference pattern:** [scripts/mcp-opengrimoire/README.md](../scripts/mcp-opengrimoire/README.md). If you register tools in Cursor, add them to your workspace MCP capability map ([MiscRepos MCP_CAPABILITY_MAP.md](../../MiscRepos/.cursor/docs/MCP_CAPABILITY_MAP.md)) and keep the enabled set minimal ([Arc_Forge `docs/MCP_PROFILE_OPENGRIMOIRE.md`](../../Arc_Forge/docs/MCP_PROFILE_OPENGRIMOIRE.md)). See [agent/INTEGRATION_PATHS.md](./agent/INTEGRATION_PATHS.md).
+A first-party stdio MCP server ships at [`scripts/mcp-opengrimoire/server.mjs`](../scripts/mcp-opengrimoire/server.mjs) (`npm run mcp:opengrimoire`). It exposes thin wrappers (`alignment_context_*`, `clarification_requests_*`, `brain_map_graph_get`) around existing HTTP routes — **no** second domain layer, **no** shadow database, **no** transcript store. Default origin is loopback; see [scripts/mcp-opengrimoire/README.md](../scripts/mcp-opengrimoire/README.md). If you register tools in Cursor, add them to your workspace MCP capability map ([MiscRepos MCP_CAPABILITY_MAP.md](../../MiscRepos/.cursor/docs/MCP_CAPABILITY_MAP.md)) and keep the enabled set minimal ([Arc_Forge `docs/MCP_PROFILE_OPENGRIMOIRE.md`](../../Arc_Forge/docs/MCP_PROFILE_OPENGRIMOIRE.md)). See [agent/INTEGRATION_PATHS.md](./agent/INTEGRATION_PATHS.md).
 
 ## Untrusted content (LLM safety)
 

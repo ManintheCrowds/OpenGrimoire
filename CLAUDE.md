@@ -11,10 +11,10 @@ This file provides guidance for AI assistants working in this repository.
 ## Local-first path (primary)
 
 - **Routes:** `/context-atlas` and `/brain-map` (same UI).
-- **Data:** Static JSON — `public/brain-map-graph.json`, or gitignored `public/brain-map-graph.local.json` when present.
+- **Data:** Static JSON — `server-data/brain-map/brain-map-graph.json`, or gitignored `server-data/brain-map/brain-map-graph.local.json` when present.
 - **API:** `GET /api/brain-map/graph` serves the graph (do not use bare `/brain-map-graph.json` URLs — blocked). **No database file required** for this path beyond static JSON.
 - **Agents:** [docs/AGENT_INTEGRATION.md](docs/AGENT_INTEGRATION.md).
-- **Regeneration:** `cd` into sibling **MiscRepos** (see [README.md](README.md)), then run `python .cursor/scripts/build_brain_map.py` with `CURSOR_STATE_DIR` / `CURSOR_STATE_DIRS` as documented in README.
+- **Regeneration:** `npm run graph:build` rebuilds the committed sample graph from `docs/sample-brain-map/`. Custom markdown trees: `npm run graph:build -- --source <dir>`. Sibling **MiscRepos** `python .cursor/scripts/build_brain_map.py` remains available for harness state / vault merges (see [README.md](README.md)).
 
 ## SQLite + operator session (alignment, survey, admin)
 
@@ -42,7 +42,7 @@ This file provides guidance for AI assistants working in this repository.
 
 ## Environment setup (`.env.local`)
 
-- **Brain-map only:** Optional `BRAIN_MAP_SECRET` / `NEXT_PUBLIC_BRAIN_MAP_SECRET` (see [docs/security/NEXT_PUBLIC_AND_SECRETS.md](docs/security/NEXT_PUBLIC_AND_SECRETS.md)).
+- **Brain-map only:** Required `BRAIN_MAP_SECRET` (server-only; 503 when unset) (see [docs/security/NEXT_PUBLIC_AND_SECRETS.md](docs/security/NEXT_PUBLIC_AND_SECRETS.md)).
 - **Alignment API:** Optional `ALIGNMENT_CONTEXT_API_SECRET` when using `/api/alignment-context`.
 - **App URL:** `NEXT_PUBLIC_APP_URL=http://localhost:3001` for local dev.
 - **SQLite + admin:** `OPENGRIMOIRE_DB_PATH`, `OPENGRIMOIRE_SESSION_SECRET`, `OPENGRIMOIRE_ADMIN_PASSWORD` or `OPENGRIMOIRE_ADMIN_PASSWORD_HASH` — see `.env.example`.
@@ -54,7 +54,7 @@ This file provides guidance for AI assistants working in this repository.
 - `docs/GUI_ACTION_MAP_BRAIN_MAP.md` — Operator GUI actions + OpenHarness graph pipeline (agent-native parity).
 - `src/db/` — Drizzle schema and SQLite client/bootstrap.
 - `src/lib/storage/repositories/` — Alignment and survey data access.
-- `public/brain-map-graph.json` — Default graph data for the viewer.
+- `server-data/brain-map/brain-map-graph.json` — Default graph data for the viewer.
 
 ## Constraints
 

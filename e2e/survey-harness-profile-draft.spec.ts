@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 
 import { loginAsAdmin } from './helpers/admin-login';
 
@@ -14,6 +14,13 @@ import { loginAsAdmin } from './helpers/admin-login';
 const DRAFT_KEY = 'opengrimoire.syncSession.v2';
 const ALT_NAME = 'E2E Alternate Harness Profile';
 const SELECT_DELAY_MS = 1500;
+
+/**
+ * Sign in once for the whole file. The login route allows 10 attempts per minute
+ * per IP, and the full E2E suite already signs in about two dozen times, so each
+ * extra UI login makes unrelated admin specs more likely to hit HTTP 429.
+ */
+let operatorCookies: Awaited<ReturnType<BrowserContext['cookies']>> = [];
 
 type Profile = { id: string; name: string; is_default?: boolean };
 
@@ -67,8 +74,19 @@ async function draftProfileId(page: Page): Promise<string | null> {
 }
 
 test.describe('Sync Session harness profile draft', () => {
-  test('reloading a draft keeps the chosen non-default profile', async ({ page }) => {
+  test.beforeAll(async ({ browser }) => {
+    const context = await browser.newContext({ baseURL: test.info().project.use.baseURL });
+    const page = await context.newPage();
     await loginAsAdmin(page);
+    operatorCookies = await context.cookies();
+    await context.close();
+  });
+
+  test.beforeEach(async ({ context }) => {
+    await context.addCookies(operatorCookies);
+  });
+
+  test('reloading a draft keeps the chosen non-default profile', async ({ page }) => {
     const { altId } = await ensureProfiles(page);
 
     await page.goto('/operator-intake');
@@ -90,7 +108,6 @@ test.describe('Sync Session harness profile draft', () => {
   });
 
   test('a first visit with no draft still selects the server default', async ({ page }) => {
-    await loginAsAdmin(page);
     const { defaultId } = await ensureProfiles(page);
 
     await page.goto('/operator-intake');

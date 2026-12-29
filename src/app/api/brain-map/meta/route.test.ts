@@ -29,6 +29,9 @@ vi.mock('@/lib/observability/access-denial-log', () => ({
 }));
 
 vi.mock('@/lib/brain-map/sources-config', () => ({
+  BRAIN_MAP_GRAPH_DIR: 'server-data/brain-map',
+  hasLegacyLocalBrainMap: () => false,
+  LEGACY_BRAIN_MAP_MIGRATION_ERROR: 'legacy graph migration required',
   readBrainMapSourcesConfig: dependencyMocks.readBrainMapSourcesConfig,
   resolveActiveGraphPath: dependencyMocks.resolveActiveGraphPath,
 }));
@@ -46,7 +49,7 @@ describe('GET /api/brain-map/meta', () => {
       updatedAt: '2026-07-16T00:00:00.000Z',
     });
     dependencyMocks.resolveActiveGraphPath.mockReturnValue({
-      path: '/workspace/public/brain-map-graph.local.json',
+      path: '/workspace/server-data/brain-map/brain-map-graph.local.json',
       source: 'local',
     });
     dependencyMocks.stat.mockResolvedValue({
@@ -110,7 +113,7 @@ describe('GET /api/brain-map/meta response hygiene', () => {
       updatedAt: '2026-07-16T00:00:00.000Z',
     });
     dependencyMocks.resolveActiveGraphPath.mockReturnValue({
-      path: '/home/someone/OpenGrimoire/public/brain-map-graph.local.json',
+      path: '/home/someone/OpenGrimoire/server-data/brain-map/brain-map-graph.local.json',
       source: 'local',
     });
     dependencyMocks.stat.mockResolvedValue({ mtime: new Date('2026-07-16T00:00:00.000Z') });
@@ -131,7 +134,7 @@ describe('GET /api/brain-map/meta response hygiene', () => {
     const json = JSON.parse(text);
     expect(json.graph).toEqual({
       file: 'brain-map-graph.local.json',
-      dir: 'public',
+      dir: 'server-data/brain-map',
       variant: 'local',
       mtime: '2026-07-16T00:00:00.000Z',
     });

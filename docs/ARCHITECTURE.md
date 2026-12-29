@@ -54,7 +54,7 @@ The OpenGrimoire (Agent Context Atlas) visualization platform is built using a m
 │  └── No Postgres RLS — enforce in handlers                      │
 ├─────────────────────────────────────────────────────────────────┤
 │  Static assets                                                  │
-│  ├── public/brain-map-graph.json (+ optional .local.json)      │
+│  ├── server-data/brain-map/brain-map-graph.json (+ optional .local.json)      │
 │  └── GET /api/brain-map/graph                                  │
 └─────────────────────────────────────────────────────────────────┘
 ```

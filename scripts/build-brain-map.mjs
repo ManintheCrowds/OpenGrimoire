@@ -10,7 +10,7 @@
  * Usage:
  *   node scripts/build-brain-map.mjs
  *   node scripts/build-brain-map.mjs --sample
- *   node scripts/build-brain-map.mjs --source ./notes --out public/brain-map-graph.local.json
+ *   node scripts/build-brain-map.mjs --source ./notes --out server-data/brain-map/brain-map-graph.local.json
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,8 +19,8 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(__dirname, '..');
 export const SAMPLE_CORPUS_DIR = path.join(REPO_ROOT, 'docs', 'sample-brain-map');
-export const DEFAULT_SAMPLE_OUT = path.join(REPO_ROOT, 'public', 'brain-map-graph.json');
-export const DEFAULT_LOCAL_OUT = path.join(REPO_ROOT, 'public', 'brain-map-graph.local.json');
+export const DEFAULT_SAMPLE_OUT = path.join(REPO_ROOT, 'server-data', 'brain-map', 'brain-map-graph.json');
+export const DEFAULT_LOCAL_OUT = path.join(REPO_ROOT, 'server-data', 'brain-map', 'brain-map-graph.local.json');
 
 const MAX_FILE_BYTES = 1_000_000;
 const MAX_FRONTMATTER_BYTES = 8_192;
@@ -624,8 +624,8 @@ Usage:
   node scripts/build-brain-map.mjs [--sample] [--source <dir>]... [--out <file>] [--label <name>] [--generated <iso>]
 
 Defaults:
-  no --source     scan docs/sample-brain-map and write public/brain-map-graph.json
-  --source <dir>  write public/brain-map-graph.local.json unless --out is set
+  no --source     scan docs/sample-brain-map and write server-data/brain-map/brain-map-graph.json
+  --source <dir>  write server-data/brain-map/brain-map-graph.local.json unless --out is set
   --sample        rebuild the committed sample graph
 `);
 }
@@ -649,7 +649,41 @@ export function resolveCliPlan(parsed) {
   };
 }
 
+/** Resolve existing ancestors so a symlinked directory cannot redirect output into public/. */
+function canonicalOutputPath(target) {
+  const absolute = path.resolve(target);
+  try {
+    return fs.realpathSync(absolute);
+  } catch (error) {
+    if (!error || (error.code !== 'ENOENT' && error.code !== 'ENOTDIR')) throw error;
+  }
+  // A dangling symlink is still a symlink; do not write through it.
+  try {
+    if (fs.lstatSync(absolute).isSymbolicLink()) {
+      throw new Error('Refusing to write graph through an unresolved symbolic link.');
+    }
+  } catch (error) {
+    if (!error || (error.code !== 'ENOENT' && error.code !== 'ENOTDIR')) throw error;
+  }
+  const parent = path.dirname(absolute);
+  if (parent === absolute) return absolute;
+  return path.join(canonicalOutputPath(parent), path.basename(absolute));
+}
+
 export function writeGraph(graph, outFile) {
+  const publicDir = path.join(REPO_ROOT, 'public');
+  const absolute = path.resolve(outFile);
+  const normalize = (value) => process.platform === 'win32' ? value.toLowerCase() : value;
+  const inside = (base, candidate) => {
+    const rel = path.relative(normalize(base), normalize(candidate));
+    return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+  };
+  if (
+    inside(publicDir, absolute) ||
+    inside(canonicalOutputPath(publicDir), canonicalOutputPath(absolute))
+  ) {
+    throw new Error('Refusing to write brain map graph JSON under public/. Use server-data/brain-map/.');
+  }
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
   fs.writeFileSync(outFile, `${JSON.stringify(graph, null, 2)}\n`, 'utf8');
 }

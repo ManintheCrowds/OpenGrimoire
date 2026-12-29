@@ -4,13 +4,13 @@
 
 - **OpenGrimoire** (one word) is this portfolio initiative: operator-wisdom and context pipelines that enrich the brain map (optional fields like `grimoire_tags`, `trust_score`, trust overlays) without breaking local-first guarantees. Use **OpenGrimoire** in titles and narrative about what we are building.
 - **OpenCompass** is the upstream third-party LLM evaluation framework (GitHub `open-compass/opencompass`, Python package `opencompass/`, default summarizer CSV outputs). Keep the name **OpenCompass** when referring to that project, clone paths, CSV artifacts, stub scripts, and machine identifiers such as `source: "opencompass"`.
-- **Pipeline phrasing:** The **OpenGrimoire** pipeline **ingests** OpenCompass default summarizer CSVs into `public/brain-map-graph.local.json` via trustgraph-local-repo scripts; do not describe the initiative as if it were the OpenCompass product itself.
+- **Pipeline phrasing:** The **OpenGrimoire** pipeline **ingests** OpenCompass default summarizer CSVs into `server-data/brain-map/brain-map-graph.local.json` via trustgraph-local-repo scripts; do not describe the initiative as if it were the OpenCompass product itself.
 
 Purpose: define how TrustGraph, OpenCompass (upstream), and OpenGrimoire concepts integrate into OpenGrimoire without breaking local-first guarantees.
 
 ## Local-first principles
 
-- Keep brain map as file-backed JSON input (`public/brain-map-graph*.json`).
+- Keep brain map as file-backed JSON input (`server-data/brain-map/brain-map-graph*.json`).
 - Treat enrichments as optional metadata fields (backward-compatible).
 - Use existing API seams; avoid introducing mandatory cloud dependencies.
 

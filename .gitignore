@@ -32,8 +32,12 @@ out
 npm-debug.log
 
 # Local / personal brain map (vault merges; not committed by default)
+server-data/brain-map/brain-map-graph.local.json
+# Operator/e2e backups of graph JSON
+server-data/brain-map/brain-map-graph.json.*
+server-data/brain-map/brain-map-graph.local.json.*
+# Legacy locations: keep leftover personal data out of commits until it is moved.
 public/brain-map-graph.local.json
-# Operator/e2e backups of graph JSON under public/ (must not be world-readable static files)
 public/brain-map-graph.json.*
 public/brain-map-graph.local.json.*
 

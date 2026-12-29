@@ -14,7 +14,7 @@
 | 2 | View graph (force layout, pan/zoom) | Same page — vis/D3 shell (see `src/components/BrainMap/`) | Same JSON | Same as human; E2E: `e2e/brain-map*.spec.ts` |
 | 3 | Switch Graph / Table / layers (if UI exposes) | In-app tabs/controls | Mocked in a11y E2E | Snapshot + `getByRole` patterns per [audit/gui-2026-03-26.md](audit/gui-2026-03-26.md) |
 | 4 | Refresh graph after rebuild | Refresh control (when present) | Re-reads static/API | Re-run build script, then reload or hit API |
-| 5 | Use **local** merged graph (vault + multi-state) | Same routes | Prefer `public/brain-map-graph.local.json` when present ([README.md](../README.md)) | Read/write `public/` only via approved paths; agents use `build_brain_map.py` output |
+| 5 | Use **local** merged graph (vault + multi-state) | Same routes | Prefer `server-data/brain-map/brain-map-graph.local.json` when present ([README.md](../README.md)) | Read/write `public/` only via approved paths; agents use `build_brain_map.py` output |
 
 **Secrets:** `BRAIN_MAP_SECRET` is required (503 when unset); the API needs the `x-brain-map-key` header or an operator session — see [docs/security/NEXT_PUBLIC_AND_SECRETS.md](security/NEXT_PUBLIC_AND_SECRETS.md).
 
@@ -26,7 +26,7 @@ OpenHarness does **not** host the Next.js viewer. Operators use **OpenGrimoire**
 
 1. Set `CURSOR_STATE_DIRS` (or `build_brain_map.py` `--state-dir`) to include **both** MiscRepos and OpenHarness `state/` paths — see [OPENGRIMOIRE_SYSTEMS_INVENTORY.md](OPENGRIMOIRE_SYSTEMS_INVENTORY.md) § “Why OpenHarness files may not appear” and the **Windows** example with `OpenHarness\state`.
 2. Run **`MiscRepos/.cursor/scripts/build_brain_map.py`** (recommended) or the smaller **OpenHarness** copy for harness-only trees.
-3. Output targets **`OpenGrimoire/public/brain-map-graph.local.json`** (default when using full script + vault/multi-root) or **`public/brain-map-graph.json`**.
+3. Set `BRAIN_MAP_OUTPUT` for external generators to **`OpenGrimoire/server-data/brain-map/brain-map-graph.local.json`**. Older external generators may default to `public/`; do not use that location.
 4. Open **`/context-atlas`** — `GET /api/brain-map/graph` serves the file the app prefers.
 
 **Agent parity:** Same as humans: run the Python builder with correct env/CLI, then verify the API or file on disk.

@@ -11,6 +11,7 @@ import {
   PROBE_LIST_TARGET_HOST_CHIP_CLASS,
 } from './probeListChips';
 import { routineRunListDisplay, routineRunOutcomeChipClass } from './routineRunDisplay';
+import { watchtowerScanExitChipClass, watchtowerScanListDisplay } from './watchtowerScanDisplay';
 
 type ProbeListItem = {
   id: string;
@@ -161,6 +162,7 @@ export default function AdminObservabilityPage() {
               <tbody>
                 {items.map((row) => {
                   const routine = routineRunListDisplay(row.probe_type, row.summary);
+                  const scan = watchtowerScanListDisplay(row.probe_type, row.summary);
                   return (
                   <tr key={row.id} className="border-t border-gray-100" data-testid={`operator-probe-run-${row.id}`}>
                     <td className="p-3 whitespace-nowrap text-gray-700">{row.created_at}</td>
@@ -178,6 +180,16 @@ export default function AdminObservabilityPage() {
                             agent {routine.agentId}
                           </span>
                           <span className="text-xs text-gray-500">fired {routine.firedAt}</span>
+                        </div>
+                      ) : scan ? (
+                        <div className="flex flex-col gap-1" data-testid={`operator-probe-scan-${row.id}`}>
+                          <span className="text-gray-900 font-medium" data-testid={`operator-probe-scan-source-${row.id}`}>
+                            {scan.source}
+                          </span>
+                          <span className="text-xs text-gray-600">
+                            {scan.total} finding{scan.total === 1 ? '' : 's'} · fail-on {scan.failOn}
+                          </span>
+                          <span className="text-xs text-gray-500">scanned {scan.scannedAt}</span>
                         </div>
                       ) : (
                         <span
@@ -223,6 +235,21 @@ export default function AdminObservabilityPage() {
                               {routine.reason}
                             </span>
                           ) : null}
+                        </div>
+                      ) : scan ? (
+                        <div className="flex flex-col gap-1 mt-1">
+                          <span
+                            className={watchtowerScanExitChipClass(scan.exitCode)}
+                            data-testid={`operator-probe-scan-exit-${row.id}`}
+                          >
+                            exit {scan.exitCode}
+                          </span>
+                          <span
+                            className="text-xs text-gray-600"
+                            data-testid={`operator-probe-scan-counts-${row.id}`}
+                          >
+                            high {scan.high} · medium {scan.medium} · low {scan.low}
+                          </span>
                         </div>
                       ) : null}
                       <div className="text-xs text-gray-500">via {row.ingest_via}</div>

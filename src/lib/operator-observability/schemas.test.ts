@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { operatorProbeIngestBodySchema, ROUTINE_RUN_REASON_MAX } from './schemas';
+import {
+  operatorProbeIngestBodySchema,
+  ROUTINE_RUN_REASON_MAX,
+  WATCHTOWER_SCAN_FINDINGS_MAX,
+} from './schemas';
 
 describe('operatorProbeIngestBodySchema', () => {
   it('parses minimal valid body', () => {
@@ -150,6 +154,136 @@ describe('operatorProbeIngestBodySchema — routine_run', () => {
 
   it('rejects unknown probe_type', () => {
     const r = operatorProbeIngestBodySchema.safeParse({ ...validRoutineRun(), probe_type: 'chat_log' });
+    expect(r.success).toBe(false);
+  });
+});
+
+describe('operatorProbeIngestBodySchema — watchtower_scan', () => {
+  const validScan = () => ({
+    probe_type: 'watchtower_scan' as const,
+    runner_id: 'watchtower-scan-ingest',
+    runner_type: 'laptop_script' as const,
+    summary: {
+      scanner_version: 1,
+      scanned_at: '2026-12-30T15:00:00Z',
+      source: 'notes.md',
+      exit_code: 1 as const,
+      fail_on: 'high' as const,
+      counts_by_severity: { total: 3, high: 2, medium: 1, low: 0 },
+      counts_by_analyzer: { leak: 2, injection: 1 },
+      findings: [
+        { rule_id: 'bearer_token', severity: 'high' as const, analyzer: 'leak' },
+        { rule_id: 'email_like', severity: 'medium' as const, analyzer: 'leak', line: 4 },
+        { rule_id: 'ignore_safe_mode', severity: 'high' as const, analyzer: 'injection' },
+      ],
+    },
+  });
+
+  it('parses a valid watchtower scan record', () => {
+    const r = operatorProbeIngestBodySchema.safeParse(validScan());
+    expect(r.success).toBe(true);
+  });
+
+  it('parses a scan with zero findings', () => {
+    const body = validScan();
+    const r = operatorProbeIngestBodySchema.safeParse({
+      ...body,
+      summary: {
+        ...body.summary,
+        exit_code: 0,
+        counts_by_severity: { total: 0, high: 0, medium: 0, low: 0 },
+        counts_by_analyzer: {},
+        findings: [],
+      },
+    });
+    expect(r.success).toBe(true);
+  });
+
+  it('rejects unknown keys in summary (snippets / raw text cannot ride along)', () => {
+    const body = validScan();
+    expect(
+      operatorProbeIngestBodySchema.safeParse({
+        ...body,
+        summary: { ...body.summary, snippet: 'Bearer ***' },
+      }).success
+    ).toBe(false);
+    expect(
+      operatorProbeIngestBodySchema.safeParse({
+        ...body,
+        summary: { ...body.summary, raw_text: 'file contents' },
+      }).success
+    ).toBe(false);
+  });
+
+  it('rejects a snippet field on a finding', () => {
+    const body = validScan();
+    const r = operatorProbeIngestBodySchema.safeParse({
+      ...body,
+      summary: {
+        ...body.summary,
+        findings: [{ ...body.summary.findings[0], redacted_snippet: 'Bearer ***' }],
+      },
+    });
+    expect(r.success).toBe(false);
+  });
+
+  it('rejects an oversized findings list', () => {
+    const body = validScan();
+    const findings = Array.from({ length: WATCHTOWER_SCAN_FINDINGS_MAX + 1 }, (_, i) => ({
+      rule_id: `rule_${i}`,
+      severity: 'low' as const,
+      analyzer: 'leak',
+    }));
+    const r = operatorProbeIngestBodySchema.safeParse({
+      ...body,
+      summary: { ...body.summary, findings },
+    });
+    expect(r.success).toBe(false);
+  });
+
+  it('accepts findings at the list cap', () => {
+    const body = validScan();
+    const findings = Array.from({ length: WATCHTOWER_SCAN_FINDINGS_MAX }, (_, i) => ({
+      rule_id: `rule_${i}`,
+      severity: 'low' as const,
+      analyzer: 'leak',
+    }));
+    const r = operatorProbeIngestBodySchema.safeParse({
+      ...body,
+      summary: { ...body.summary, findings },
+    });
+    expect(r.success).toBe(true);
+  });
+
+  it('rejects extra top-level fields (target_host, raw_blob)', () => {
+    expect(
+      operatorProbeIngestBodySchema.safeParse({ ...validScan(), target_host: 'scan' }).success
+    ).toBe(false);
+    expect(operatorProbeIngestBodySchema.safeParse({ ...validScan(), raw_blob: 'x' }).success).toBe(false);
+  });
+
+  it('rejects an absolute source path and unknown exit_code', () => {
+    const body = validScan();
+    expect(
+      operatorProbeIngestBodySchema.safeParse({
+        ...body,
+        summary: { ...body.summary, source: '/tmp/notes.md' },
+      }).success
+    ).toBe(false);
+    expect(
+      operatorProbeIngestBodySchema.safeParse({
+        ...body,
+        summary: { ...body.summary, exit_code: 3 },
+      }).success
+    ).toBe(false);
+  });
+
+  it('rejects scanned_at without an offset', () => {
+    const body = validScan();
+    const r = operatorProbeIngestBodySchema.safeParse({
+      ...body,
+      summary: { ...body.summary, scanned_at: '2026-12-30T15:00:00' },
+    });
     expect(r.success).toBe(false);
   });
 });

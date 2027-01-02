@@ -517,6 +517,63 @@
   padding-right: 44px;
 }
 
+.bestiary[data-theme="grimoire-gold"] .bestiary-builder-visual {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: -8px 0 20px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-builder-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-builder-toggle [aria-checked="true"] {
+  border-color: var(--gold-bright);
+  color: var(--gold-bright);
+  background: var(--bg-surface);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-builder-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-builder-canvas {
+  width: min(512px, 100%);
+  aspect-ratio: 1 / 1;
+  background: #070606;
+  border: 1px solid var(--border-hairline);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.85);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-builder-canvas:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-builder-stage[data-faded] .bestiary-builder-canvas,
+.bestiary[data-theme="grimoire-gold"] .bestiary-builder-visual[data-faded] .bestiary-builder-canvas {
+  filter: grayscale(1);
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-builder-state {
+  color: var(--ivory-soft);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-builder-light {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .bestiary[data-theme="grimoire-gold"] .bestiary-folio-title {
   display: flex;
   flex: 1;

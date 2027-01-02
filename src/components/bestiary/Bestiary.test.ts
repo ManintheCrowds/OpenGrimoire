@@ -215,8 +215,33 @@ describe('Bestiary cards and folio', () => {
     expect(html).toContain('Jun 1, 2026, 7:00 AM CT');
     expect(html).not.toContain(' UTC');
     const buttons = Array.from(html.matchAll(/<button[^>]*>(.*?)<\/button>/g)).map((m) => m[1]);
-    expect(buttons).toEqual(['Close folio']);
+    expect(buttons).toEqual(['Close folio', 'Pixel', 'Relit', '3D']);
+    expect(html).toContain('data-testid="builder-folio-visual"');
+    expect(html).toContain('data-mode="pixel"');
+    expect(html).not.toContain('builder-detail-canvas');
+    expect(html).not.toContain('/models/opengrimoire-agent/builder.glb');
+    expect(html).not.toContain('/sprites/opengrimoire-agent-detail/');
     expect(drawer(makeBot(), true)).toContain('data-static=""');
+    expect(drawer(makeBot(), true)).toContain('data-frozen=""');
+  });
+
+  it('opens the builder folio in Pixel mode and leaves sigil or non-builder folios unchanged', () => {
+    const builder = drawer(makeBot());
+    expect(builder).toContain('aria-checked="true"');
+    expect(builder).toContain('>Pixel<');
+    expect(builder).toContain('--agent-sprite-width:128px');
+
+    const scout = drawer(makeBot({ lane: 'scout', name: 'Demo Scout' }));
+    expect(scout).not.toContain('builder-folio-visual');
+    expect(scout).not.toContain('>Relit<');
+    const scoutButtons = Array.from(scout.matchAll(/<button[^>]*>(.*?)<\/button>/g)).map((m) => m[1]);
+    expect(scoutButtons).toEqual(['Close folio']);
+
+    const sigil = drawer(makeBot({ sprite_ref: 'sigil:builder' }));
+    expect(sigil).not.toContain('builder-folio-visual');
+
+    const fallback = drawer({ ...makeBot(), sprite_fallback: true, sprite_ref: 'sigil:builder' });
+    expect(fallback).not.toContain('builder-folio-visual');
   });
 
   it('renders only public fields in a public folio', () => {

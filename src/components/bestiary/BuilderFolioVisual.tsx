@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { AgentSpriteState } from '@/components/agent-sprite/AgentSprite';
 import { spritePresentation, type BestiaryBot } from './bestiaryLogic';
 import {
@@ -57,6 +57,10 @@ export function BuilderFolioVisual({
   const frozen = reducedMotion || ancestorStatic || view.frozen;
   const activeMode: BuilderDetailMode = !webglOk || loadFailed ? 'pixel' : mode;
   const showCanvas = activeMode !== 'pixel';
+  const handleCanvasError = useCallback(() => {
+    setLoadFailed(true);
+    onModeChange('pixel');
+  }, [onModeChange]);
 
   useEffect(() => {
     setWebglOk(detectWebGL());
@@ -176,10 +180,7 @@ export function BuilderFolioVisual({
               frozen={frozen}
               grayscale={grayscale}
               lightDir={lightDir}
-              onError={() => {
-                setLoadFailed(true);
-                onModeChange('pixel');
-              }}
+              onError={handleCanvasError}
             />
           </div>
           <p id={uid + '-label'} className="bestiary-builder-state" data-testid="builder-detail-state">

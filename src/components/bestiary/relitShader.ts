@@ -43,7 +43,8 @@ void main() {
   uv = cellUv(local);
 
   vec4 albedoSample = texture2D(uAlbedo, uv);
-  vec3 albedo = sRGBTransferEOTF(albedoSample).rgb;
+  // Albedo is uploaded as SRGB8_ALPHA8, so the sampler already returns linear RGB.
+  vec3 albedo = albedoSample.rgb;
   float alpha = albedoSample.a;
 
   vec3 packedNormal = texture2D(uNormal, uv).xyz * 2.0 - 1.0;

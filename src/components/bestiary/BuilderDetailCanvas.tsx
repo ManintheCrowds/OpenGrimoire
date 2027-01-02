@@ -65,8 +65,10 @@ function RelitScene({
   const materialRef = useRef<THREE.ShaderMaterial>(null);
   const elapsed = useRef(0);
   const frameRef = useRef(sprite.reducedMotionFrame);
+  const onErrorRef = useRef(onError);
   const [maps, setMaps] = useState<LoadedMaps | null>(null);
   const { invalidate } = useThree();
+  onErrorRef.current = onError;
   const light = useMemo(
     () => new THREE.Vector3(lightDir.x, lightDir.y, lightDir.z).normalize(),
     [lightDir.x, lightDir.y, lightDir.z],
@@ -101,13 +103,13 @@ function RelitScene({
         invalidate();
       })
       .catch(() => {
-        if (!cancelled) onError();
+        if (!cancelled) onErrorRef.current();
       });
 
     return () => {
       cancelled = true;
     };
-  }, [invalidate, onError, sprite.maps.albedo, sprite.maps.height, sprite.maps.normal, sprite.maps.orm]);
+  }, [invalidate, sprite.maps.albedo, sprite.maps.height, sprite.maps.normal, sprite.maps.orm]);
 
   useEffect(() => () => disposeMaps(maps), [maps]);
 

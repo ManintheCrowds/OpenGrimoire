@@ -1,0 +1,110 @@
+{
+  "asset": "opengrimoire-warden",
+  "lane": "warden",
+  "model": "/models/opengrimoire-agent/warden.glb",
+  "cellWidth": 256,
+  "cellHeight": 256,
+  "rendering": "linear",
+  "layout": "grid",
+  "columns": 4,
+  "rows": 3,
+  "encoding": {
+    "albedo": "sRGB RGBA, unlit base color, RGB edge-dilated 8px",
+    "normal": "linear RGB, OpenGL +Y-up camera space (+X right, +Y up, +Z toward camera), n*0.5+0.5, neutral (128,128,255)",
+    "orm": "linear RGB, glTF convention (R=AO, G=Roughness, B=Metallic)",
+    "height": {
+      "channels": "linear RGB (R=normalized height 0=far..1=near, G=emissive mask 0..1, B=0)",
+      "worldYMinMeters": -0.43814,
+      "worldYMaxMeters": 0.40224,
+      "depthNearMeters": 2.56186,
+      "depthFarMeters": 3.40224,
+      "orthoScaleMeters": 1.2631
+    },
+    "motion": {
+      "channels": "linear RGB (R=dx, G=dy forward frame i->(i+1)%12, +X right, +Y up, 0.5=zero motion, B=0)",
+      "maxDisplacementPx": 36.82
+    }
+  },
+  "states": {
+    "standby": {
+      "clip": "standby",
+      "frames": 12,
+      "fps": 8,
+      "loop": true,
+      "reducedMotionFrame": 0,
+      "coreEmissionHex": "#00E5FF",
+      "sheet": "/sprites/opengrimoire-agent-detail/warden/atlases/standby_albedo.png",
+      "maps": {
+        "albedo": "/sprites/opengrimoire-agent-detail/warden/atlases/standby_albedo.png",
+        "normal": "/sprites/opengrimoire-agent-detail/warden/atlases/standby_normal.png",
+        "orm": "/sprites/opengrimoire-agent-detail/warden/atlases/standby_orm.png",
+        "height": "/sprites/opengrimoire-agent-detail/warden/atlases/standby_height.png",
+        "motion": "/sprites/opengrimoire-agent-detail/warden/atlases/standby_motion.png"
+      }
+    },
+    "invocation": {
+      "clip": "invocation",
+      "frames": 12,
+      "fps": 12,
+      "loop": true,
+      "reducedMotionFrame": 0,
+      "coreEmissionHex": "#00F0FF",
+      "sheet": "/sprites/opengrimoire-agent-detail/warden/atlases/invocation_albedo.png",
+      "maps": {
+        "albedo": "/sprites/opengrimoire-agent-detail/warden/atlases/invocation_albedo.png",
+        "normal": "/sprites/opengrimoire-agent-detail/warden/atlases/invocation_normal.png",
+        "orm": "/sprites/opengrimoire-agent-detail/warden/atlases/invocation_orm.png",
+        "height": "/sprites/opengrimoire-agent-detail/warden/atlases/invocation_height.png",
+        "motion": "/sprites/opengrimoire-agent-detail/warden/atlases/invocation_motion.png"
+      }
+    },
+    "conduit": {
+      "clip": "conduit",
+      "frames": 12,
+      "fps": 12,
+      "loop": true,
+      "reducedMotionFrame": 0,
+      "coreEmissionHex": "#33F6FF",
+      "sheet": "/sprites/opengrimoire-agent-detail/warden/atlases/conduit_albedo.png",
+      "maps": {
+        "albedo": "/sprites/opengrimoire-agent-detail/warden/atlases/conduit_albedo.png",
+        "normal": "/sprites/opengrimoire-agent-detail/warden/atlases/conduit_normal.png",
+        "orm": "/sprites/opengrimoire-agent-detail/warden/atlases/conduit_orm.png",
+        "height": "/sprites/opengrimoire-agent-detail/warden/atlases/conduit_height.png",
+        "motion": "/sprites/opengrimoire-agent-detail/warden/atlases/conduit_motion.png"
+      }
+    },
+    "threshold": {
+      "clip": "threshold",
+      "frames": 12,
+      "fps": 8,
+      "loop": true,
+      "reducedMotionFrame": 0,
+      "coreEmissionHex": "#00B8D4",
+      "sheet": "/sprites/opengrimoire-agent-detail/warden/atlases/threshold_albedo.png",
+      "maps": {
+        "albedo": "/sprites/opengrimoire-agent-detail/warden/atlases/threshold_albedo.png",
+        "normal": "/sprites/opengrimoire-agent-detail/warden/atlases/threshold_normal.png",
+        "orm": "/sprites/opengrimoire-agent-detail/warden/atlases/threshold_orm.png",
+        "height": "/sprites/opengrimoire-agent-detail/warden/atlases/threshold_height.png",
+        "motion": "/sprites/opengrimoire-agent-detail/warden/atlases/threshold_motion.png"
+      }
+    },
+    "fracture": {
+      "clip": "fracture",
+      "frames": 12,
+      "fps": 12,
+      "loop": true,
+      "reducedMotionFrame": 0,
+      "coreEmissionHex": "#FF4D2E",
+      "sheet": "/sprites/opengrimoire-agent-detail/warden/atlases/fracture_albedo.png",
+      "maps": {
+        "albedo": "/sprites/opengrimoire-agent-detail/warden/atlases/fracture_albedo.png",
+        "normal": "/sprites/opengrimoire-agent-detail/warden/atlases/fracture_normal.png",
+        "orm": "/sprites/opengrimoire-agent-detail/warden/atlases/fracture_orm.png",
+        "height": "/sprites/opengrimoire-agent-detail/warden/atlases/fracture_height.png",
+        "motion": "/sprites/opengrimoire-agent-detail/warden/atlases/fracture_motion.png"
+      }
+    }
+  }
+}

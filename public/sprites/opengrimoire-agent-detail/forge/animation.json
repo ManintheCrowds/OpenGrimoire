@@ -1,0 +1,110 @@
+{
+  "asset": "opengrimoire-forge",
+  "lane": "forge",
+  "model": "/models/opengrimoire-agent/forge.glb",
+  "cellWidth": 256,
+  "cellHeight": 256,
+  "rendering": "linear",
+  "layout": "grid",
+  "columns": 4,
+  "rows": 3,
+  "encoding": {
+    "albedo": "sRGB RGBA, unlit base color, RGB edge-dilated 8px",
+    "normal": "linear RGB, OpenGL +Y-up camera space (+X right, +Y up, +Z toward camera), n*0.5+0.5, neutral (128,128,255)",
+    "orm": "linear RGB, glTF convention (R=AO, G=Roughness, B=Metallic)",
+    "height": {
+      "channels": "linear RGB (R=normalized height 0=far..1=near, G=emissive mask 0..1, B=0)",
+      "worldYMinMeters": -0.35912,
+      "worldYMaxMeters": 0.35672,
+      "depthNearMeters": 2.64088,
+      "depthFarMeters": 3.35672,
+      "orthoScaleMeters": 1.092
+    },
+    "motion": {
+      "channels": "linear RGB (R=dx, G=dy forward frame i->(i+1)%12, +X right, +Y up, 0.5=zero motion, B=0)",
+      "maxDisplacementPx": 20.548
+    }
+  },
+  "states": {
+    "standby": {
+      "clip": "standby",
+      "frames": 12,
+      "fps": 8,
+      "loop": true,
+      "reducedMotionFrame": 0,
+      "coreEmissionHex": "#FF8A1A",
+      "sheet": "/sprites/opengrimoire-agent-detail/forge/atlases/standby_albedo.png",
+      "maps": {
+        "albedo": "/sprites/opengrimoire-agent-detail/forge/atlases/standby_albedo.png",
+        "normal": "/sprites/opengrimoire-agent-detail/forge/atlases/standby_normal.png",
+        "orm": "/sprites/opengrimoire-agent-detail/forge/atlases/standby_orm.png",
+        "height": "/sprites/opengrimoire-agent-detail/forge/atlases/standby_height.png",
+        "motion": "/sprites/opengrimoire-agent-detail/forge/atlases/standby_motion.png"
+      }
+    },
+    "invocation": {
+      "clip": "invocation",
+      "frames": 12,
+      "fps": 12,
+      "loop": true,
+      "reducedMotionFrame": 0,
+      "coreEmissionHex": "#FFA438",
+      "sheet": "/sprites/opengrimoire-agent-detail/forge/atlases/invocation_albedo.png",
+      "maps": {
+        "albedo": "/sprites/opengrimoire-agent-detail/forge/atlases/invocation_albedo.png",
+        "normal": "/sprites/opengrimoire-agent-detail/forge/atlases/invocation_normal.png",
+        "orm": "/sprites/opengrimoire-agent-detail/forge/atlases/invocation_orm.png",
+        "height": "/sprites/opengrimoire-agent-detail/forge/atlases/invocation_height.png",
+        "motion": "/sprites/opengrimoire-agent-detail/forge/atlases/invocation_motion.png"
+      }
+    },
+    "conduit": {
+      "clip": "conduit",
+      "frames": 12,
+      "fps": 12,
+      "loop": true,
+      "reducedMotionFrame": 0,
+      "coreEmissionHex": "#FFD066",
+      "sheet": "/sprites/opengrimoire-agent-detail/forge/atlases/conduit_albedo.png",
+      "maps": {
+        "albedo": "/sprites/opengrimoire-agent-detail/forge/atlases/conduit_albedo.png",
+        "normal": "/sprites/opengrimoire-agent-detail/forge/atlases/conduit_normal.png",
+        "orm": "/sprites/opengrimoire-agent-detail/forge/atlases/conduit_orm.png",
+        "height": "/sprites/opengrimoire-agent-detail/forge/atlases/conduit_height.png",
+        "motion": "/sprites/opengrimoire-agent-detail/forge/atlases/conduit_motion.png"
+      }
+    },
+    "threshold": {
+      "clip": "threshold",
+      "frames": 12,
+      "fps": 8,
+      "loop": true,
+      "reducedMotionFrame": 0,
+      "coreEmissionHex": "#FF7014",
+      "sheet": "/sprites/opengrimoire-agent-detail/forge/atlases/threshold_albedo.png",
+      "maps": {
+        "albedo": "/sprites/opengrimoire-agent-detail/forge/atlases/threshold_albedo.png",
+        "normal": "/sprites/opengrimoire-agent-detail/forge/atlases/threshold_normal.png",
+        "orm": "/sprites/opengrimoire-agent-detail/forge/atlases/threshold_orm.png",
+        "height": "/sprites/opengrimoire-agent-detail/forge/atlases/threshold_height.png",
+        "motion": "/sprites/opengrimoire-agent-detail/forge/atlases/threshold_motion.png"
+      }
+    },
+    "fracture": {
+      "clip": "fracture",
+      "frames": 12,
+      "fps": 12,
+      "loop": true,
+      "reducedMotionFrame": 0,
+      "coreEmissionHex": "#FF3D00",
+      "sheet": "/sprites/opengrimoire-agent-detail/forge/atlases/fracture_albedo.png",
+      "maps": {
+        "albedo": "/sprites/opengrimoire-agent-detail/forge/atlases/fracture_albedo.png",
+        "normal": "/sprites/opengrimoire-agent-detail/forge/atlases/fracture_normal.png",
+        "orm": "/sprites/opengrimoire-agent-detail/forge/atlases/fracture_orm.png",
+        "height": "/sprites/opengrimoire-agent-detail/forge/atlases/fracture_height.png",
+        "motion": "/sprites/opengrimoire-agent-detail/forge/atlases/fracture_motion.png"
+      }
+    }
+  }
+}

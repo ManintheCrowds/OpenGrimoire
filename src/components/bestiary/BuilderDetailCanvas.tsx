@@ -7,16 +7,14 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { AgentSpriteState } from '@/components/agent-sprite/AgentSprite';
 import {
-  BUILDER_MODEL_URL,
-  builderDetailManifest,
-  builderDetailState,
+  detailState,
+  type BuilderDetailManifest,
   type BuilderDetailMode,
   type BuilderLightDir,
 } from './builderDetail';
+import type { FolioDetailResolution } from './folioDetailRegistry';
 import { RELIT_FRAGMENT_SHADER, RELIT_VERTEX_SHADER } from './relitShader';
 
-const CORE_GOLD = '#E6C76E';
-const CORE_FRACTURE = '#D97736';
 const BACKGROUND = '#070606';
 const CROSSFADE_SECONDS = 0.12;
 
@@ -48,20 +46,28 @@ function disposeMaps(maps: LoadedMaps | null) {
   maps.height.dispose();
 }
 
+function emissionHex(manifest: BuilderDetailManifest, state: AgentSpriteState, accentHex: string): string {
+  return detailState(manifest, state).coreEmissionHex || accentHex;
+}
+
 function RelitScene({
+  manifest,
+  accentHex,
   state,
   frozen,
   grayscale,
   lightDir,
   onError,
 }: {
+  manifest: BuilderDetailManifest;
+  accentHex: string;
   state: AgentSpriteState;
   frozen: boolean;
   grayscale: boolean;
   lightDir: BuilderLightDir;
   onError: () => void;
 }) {
-  const sprite = builderDetailState(state);
+  const sprite = detailState(manifest, state);
   const materialRef = useRef<THREE.ShaderMaterial>(null);
   const elapsed = useRef(0);
   const frameRef = useRef(sprite.reducedMotionFrame);
@@ -73,6 +79,7 @@ function RelitScene({
     () => new THREE.Vector3(lightDir.x, lightDir.y, lightDir.z).normalize(),
     [lightDir.x, lightDir.y, lightDir.z],
   );
+  const coreHex = emissionHex(manifest, state, accentHex);
 
   useEffect(() => {
     elapsed.current = 0;
@@ -119,18 +126,18 @@ function RelitScene({
       uNormal: { value: maps?.normal ?? null },
       uOrm: { value: maps?.orm ?? null },
       uHeight: { value: maps?.height ?? null },
-      uAtlasSize: { value: new THREE.Vector2(builderDetailManifest.columns * builderDetailManifest.cellWidth, builderDetailManifest.rows * builderDetailManifest.cellHeight) },
-      uGrid: { value: new THREE.Vector2(builderDetailManifest.columns, builderDetailManifest.rows) },
+      uAtlasSize: { value: new THREE.Vector2(manifest.columns * manifest.cellWidth, manifest.rows * manifest.cellHeight) },
+      uGrid: { value: new THREE.Vector2(manifest.columns, manifest.rows) },
       uFrame: { value: sprite.reducedMotionFrame },
       uLightDir: { value: light.clone() },
       uLightColor: { value: new THREE.Color('#F0D7A2') },
-      uCoreColor: { value: new THREE.Color(state === 'fracture' ? CORE_FRACTURE : sprite.coreEmissionHex || CORE_GOLD) },
-      uRimColor: { value: new THREE.Color('#E6C76E') },
+      uCoreColor: { value: new THREE.Color(coreHex) },
+      uRimColor: { value: new THREE.Color(accentHex) },
       uBackground: { value: new THREE.Color(BACKGROUND) },
       uParallax: { value: 0.035 },
       uGrayscale: { value: grayscale ? 1 : 0 },
     }),
-    [grayscale, light, maps, sprite.coreEmissionHex, sprite.reducedMotionFrame, state],
+    [accentHex, coreHex, grayscale, light, manifest.cellHeight, manifest.cellWidth, manifest.columns, manifest.rows, maps, sprite.reducedMotionFrame],
   );
 
   useFrame((_, delta) => {
@@ -149,6 +156,8 @@ function RelitScene({
     material.uniforms.uNormal.value = maps.normal;
     material.uniforms.uOrm.value = maps.orm;
     material.uniforms.uHeight.value = maps.height;
+    material.uniforms.uCoreColor.value = new THREE.Color(coreHex);
+    material.uniforms.uRimColor.value = new THREE.Color(accentHex);
   });
 
   useEffect(() => {
@@ -190,18 +199,25 @@ function cloneModel(scene: THREE.Object3D) {
   return cloned;
 }
 
-function tintCore(root: THREE.Object3D, state: AgentSpriteState) {
-  const color = new THREE.Color(state === 'fracture' ? CORE_FRACTURE : CORE_GOLD);
+function materialHasEmission(material: THREE.Material): boolean {
+  if (!('emissive' in material)) return false;
+  const emissive = (material as THREE.MeshStandardMaterial).emissive;
+  if (!emissive) return false;
+  return material.name === 'Core' || emissive.r + emissive.g + emissive.b > 0.01;
+}
+
+function tintEmission(root: THREE.Object3D, hex: string) {
+  const color = new THREE.Color(hex);
   root.traverse((object) => {
     const mesh = object as THREE.Mesh;
     if (!mesh.isMesh) return;
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const material of materials) {
-      if (material && material.name === 'Core' && 'emissive' in material) {
-        (material as THREE.MeshStandardMaterial).emissive.copy(color);
-        (material as THREE.MeshStandardMaterial).emissiveIntensity = 1.35;
-        material.needsUpdate = true;
-      }
+      if (!material || !materialHasEmission(material)) continue;
+      const standard = material as THREE.MeshStandardMaterial;
+      standard.emissive.copy(color);
+      if (!standard.emissiveIntensity) standard.emissiveIntensity = 1.35;
+      material.needsUpdate = true;
     }
   });
 }
@@ -243,29 +259,36 @@ function LookAtOrigin() {
 }
 
 function ModelScene({
+  modelUrl,
+  manifest,
+  accentHex,
   state,
   frozen,
 }: {
+  modelUrl: string;
+  manifest: BuilderDetailManifest;
+  accentHex: string;
   state: AgentSpriteState;
   frozen: boolean;
 }) {
   const group = useRef<THREE.Group>(null);
-  const { scene, animations } = useGLTF(BUILDER_MODEL_URL);
+  const { scene, animations } = useGLTF(modelUrl);
   const cloned = useMemo(() => cloneModel(scene), [scene]);
   const { actions, mixer } = useAnimations(animations, group);
   const previous = useRef<THREE.AnimationAction | null>(null);
   const { invalidate } = useThree();
-  const clip = builderDetailState(state).clip;
+  const clip = detailState(manifest, state).clip;
+  const coreHex = emissionHex(manifest, state, accentHex);
 
   useLayoutEffect(() => {
     fitModel(cloned);
-    tintCore(cloned, state);
-  }, [cloned, state]);
+    tintEmission(cloned, coreHex);
+  }, [cloned, coreHex]);
 
   useEffect(() => {
-    tintCore(cloned, state);
+    tintEmission(cloned, coreHex);
     invalidate();
-  }, [cloned, invalidate, state]);
+  }, [cloned, coreHex, invalidate]);
 
   useEffect(() => {
     const next = actions[clip];
@@ -336,6 +359,7 @@ class CanvasErrorBoundary extends Component<
 }
 
 export function BuilderDetailCanvas({
+  detail,
   mode,
   state,
   frozen,
@@ -343,6 +367,7 @@ export function BuilderDetailCanvas({
   lightDir,
   onError,
 }: {
+  detail: FolioDetailResolution;
   mode: CanvasMode;
   state: AgentSpriteState;
   frozen: boolean;
@@ -365,9 +390,23 @@ export function BuilderDetailCanvas({
       >
         <Suspense fallback={null}>
           {mode === 'relit' ? (
-            <RelitScene state={state} frozen={frozen} grayscale={grayscale} lightDir={lightDir} onError={onError} />
+            <RelitScene
+              manifest={detail.manifest}
+              accentHex={detail.accentHex}
+              state={state}
+              frozen={frozen}
+              grayscale={grayscale}
+              lightDir={lightDir}
+              onError={onError}
+            />
           ) : (
-            <ModelScene state={state} frozen={frozen} />
+            <ModelScene
+              modelUrl={detail.modelUrl}
+              manifest={detail.manifest}
+              accentHex={detail.accentHex}
+              state={state}
+              frozen={frozen}
+            />
           )}
         </Suspense>
       </Canvas>

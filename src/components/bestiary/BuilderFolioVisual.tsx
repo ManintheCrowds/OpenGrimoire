@@ -7,10 +7,10 @@ import { spritePresentation, type BestiaryBot } from './bestiaryLogic';
 import {
   BUILDER_DETAIL_MODES,
   detectWebGL,
-  showsBuilderDetailToggle,
   type BuilderDetailMode,
   type BuilderLightDir,
 } from './builderDetail';
+import { showsFolioDetailToggle, type FolioDetailResolution } from './folioDetailRegistry';
 import { useAncestorStatic } from './useAncestorStatic';
 
 const BuilderDetailCanvas = dynamic(
@@ -37,11 +37,13 @@ function clamp(value: number, min: number, max: number) {
 
 export function BuilderFolioVisual({
   bot,
+  detail,
   reducedMotion,
   mode,
   onModeChange,
 }: {
   bot: BestiaryBot;
+  detail: FolioDetailResolution;
   reducedMotion: boolean;
   mode: BuilderDetailMode;
   onModeChange: (mode: BuilderDetailMode) => void;
@@ -68,7 +70,7 @@ export function BuilderFolioVisual({
 
   useEffect(() => {
     setLoadFailed(false);
-  }, [bot.bot_id]);
+  }, [bot.bot_id, detail.modelUrl]);
 
   const lightLabel = useMemo(() => {
     const azimuth = Math.round((Math.atan2(lightDir.x, lightDir.z) * 180) / Math.PI);
@@ -76,7 +78,7 @@ export function BuilderFolioVisual({
     return `Light ${azimuth}°, ${elevation}°`;
   }, [lightDir]);
 
-  if (!showsBuilderDetailToggle(bot)) return null;
+  if (!showsFolioDetailToggle(bot)) return null;
 
   const selectMode = (next: BuilderDetailMode) => {
     if (next !== 'pixel' && (!webglOk || loadFailed || !detectWebGL())) {
@@ -131,6 +133,7 @@ export function BuilderFolioVisual({
       className="bestiary-builder-visual"
       data-testid="builder-folio-visual"
       data-mode={activeMode}
+      data-design={detail.kind === 'bot' ? detail.slug : 'builder'}
       data-frozen={frozen ? '' : undefined}
       data-faded={grayscale ? '' : undefined}
     >
@@ -175,6 +178,8 @@ export function BuilderFolioVisual({
             }}
           >
             <BuilderDetailCanvas
+              key={detail.modelUrl}
+              detail={detail}
               mode={activeMode}
               state={view.state as AgentSpriteState}
               frozen={frozen}

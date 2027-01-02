@@ -221,8 +221,23 @@ describe('Bestiary cards and folio', () => {
     expect(html).not.toContain('builder-detail-canvas');
     expect(html).not.toContain('/models/opengrimoire-agent/builder.glb');
     expect(html).not.toContain('/sprites/opengrimoire-agent-detail/');
+    expect(html).not.toContain('folio-design-pill');
     expect(drawer(makeBot(), true)).toContain('data-static=""');
     expect(drawer(makeBot(), true)).toContain('data-frozen=""');
+  });
+
+  it('shows Wave 1 per-bot folio designs even outside the builder lane', () => {
+    const warden = drawer(makeBot({ name: 'Warden', lane: 'security' }));
+    expect(warden).toContain('data-testid="builder-folio-visual"');
+    expect(warden).toContain('data-design="warden"');
+    expect(warden).toContain('Character · Warden');
+    expect(warden).toContain('data-mode="pixel"');
+    expect(warden).not.toContain('/models/opengrimoire-agent/warden.glb');
+    expect(warden).not.toContain('/sprites/opengrimoire-agent-detail/warden/');
+
+    const homelab = drawer(makeBot({ name: 'Homelab Shrine', lane: 'ops' }));
+    expect(homelab).toContain('Place · Homelab Shrine');
+    expect(homelab).toContain('data-design="homelab"');
   });
 
   it('opens the builder folio in Pixel mode and leaves sigil or non-builder folios unchanged', () => {

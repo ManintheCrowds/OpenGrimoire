@@ -77,10 +77,43 @@ jobs:
         working-directory: experiments/noca-lite
         run: python -m pytest -q
 
+  jmri-adapter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install hash-locked jMRI adapter tests
+        working-directory: experiments/jmri-adapter
+        run: python -m pip install --require-hashes -r requirements.txt
+
+      - name: Install Linux sandbox tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap util-linux
+
+      - name: Allow unshare to create user namespaces
+        run: |
+          # Ubuntu restricts unprivileged user namespaces through AppArmor.
+          # Grant an exception only to /usr/bin/unshare on this CI runner.
+          if [ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' 'profile jmri-adapter-ci-unshare /usr/bin/unshare flags=(unconfined) {' '  userns,' '}' | sudo tee /etc/apparmor.d/jmri-adapter-ci-unshare >/dev/null
+            sudo apparmor_parser -r /etc/apparmor.d/jmri-adapter-ci-unshare
+          fi
+
+      - name: jMRI adapter tests
+        working-directory: experiments/jmri-adapter
+        run: python -m pytest -q
+
   # Branch protection requires a check context literally named "CI"
   # (job id), while the real work lives in verify-and-e2e.
   CI:
-    needs: [verify-and-e2e, fastmcp-skills, noca-lite]
+    needs: [verify-and-e2e, fastmcp-skills, noca-lite, jmri-adapter]
     runs-on: ubuntu-latest
     steps:
       - name: Protection check alias

@@ -305,6 +305,14 @@ function runBootstrap(sqlite: Database.Database) {
       BEGIN SELECT RAISE(ABORT, 'bot_profile_records is append-only'); END;
   `);
 
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS bot_design_overrides (
+      bot_id TEXT PRIMARY KEY NOT NULL,
+      spec_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+  `);
+
   // Personal classification outlives profile retention. Only the local operator CLI clears it.
   sqlite.transaction(() => {
     const exists = sqlite

@@ -215,7 +215,7 @@ describe('Bestiary cards and folio', () => {
     expect(html).toContain('Jun 1, 2026, 7:00 AM CT');
     expect(html).not.toContain(' UTC');
     const buttons = Array.from(html.matchAll(/<button[^>]*>(.*?)<\/button>/g)).map((m) => m[1]);
-    expect(buttons).toEqual(['Close folio', 'Pixel', 'Relit', '3D']);
+    expect(buttons).toEqual(['Close folio', 'Pixel', 'Relit', '3D', 'Design']);
     expect(html).toContain('data-testid="builder-folio-visual"');
     expect(html).toContain('data-mode="pixel"');
     expect(html).not.toContain('builder-detail-canvas');
@@ -250,7 +250,10 @@ describe('Bestiary cards and folio', () => {
     expect(scout).not.toContain('builder-folio-visual');
     expect(scout).not.toContain('>Relit<');
     const scoutButtons = Array.from(scout.matchAll(/<button[^>]*>(.*?)<\/button>/g)).map((m) => m[1]);
-    expect(scoutButtons).toEqual(['Close folio']);
+    expect(scoutButtons).toEqual(['Close folio', 'Design']);
+    expect(scout).toContain('data-testid="folio-design-customizer"');
+    expect(scout).toContain('folio-design-toggle');
+    expect(scout).not.toContain('folio-design-save');
 
     const sigil = drawer(makeBot({ sprite_ref: 'sigil:builder' }));
     expect(sigil).not.toContain('builder-folio-visual');

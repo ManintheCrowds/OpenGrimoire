@@ -10,7 +10,8 @@ import {
   type BuilderDetailMode,
   type BuilderLightDir,
 } from './builderDetail';
-import { showsFolioDetailToggle, type FolioDetailResolution } from './folioDetailRegistry';
+import type { BotDesignSpec } from '@/lib/bots/design-schema';
+import { folioTintStrength, showsFolioDetailToggle, type FolioDetailResolution } from './folioDetailRegistry';
 import { useAncestorStatic } from './useAncestorStatic';
 
 const BuilderDetailCanvas = dynamic(
@@ -41,12 +42,14 @@ export function BuilderFolioVisual({
   reducedMotion,
   mode,
   onModeChange,
+  designSpec = null,
 }: {
   bot: BestiaryBot;
   detail: FolioDetailResolution;
   reducedMotion: boolean;
   mode: BuilderDetailMode;
   onModeChange: (mode: BuilderDetailMode) => void;
+  designSpec?: BotDesignSpec | null;
 }) {
   const uid = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -56,6 +59,9 @@ export function BuilderFolioVisual({
   const [loadFailed, setLoadFailed] = useState(false);
   const [lightDir, setLightDir] = useState<BuilderLightDir>(DEFAULT_LIGHT);
   const grayscale = bot.effective_status === 'stale' || bot.effective_status === 'offline' || bot.freshness === 'stale' || bot.freshness === 'offline';
+  const tintStrength = folioTintStrength(bot, designSpec);
+  const palette = designSpec?.palette ?? null;
+  const finish = designSpec?.finish ?? null;
   const frozen = reducedMotion || ancestorStatic || view.frozen;
   const activeMode: BuilderDetailMode = !webglOk || loadFailed ? 'pixel' : mode;
   const showCanvas = activeMode !== 'pixel';
@@ -134,6 +140,7 @@ export function BuilderFolioVisual({
       data-testid="builder-folio-visual"
       data-mode={activeMode}
       data-design={detail.kind === 'bot' ? detail.slug : 'builder'}
+      data-tint={tintStrength === 0 ? '0' : '1'}
       data-frozen={frozen ? '' : undefined}
       data-faded={grayscale ? '' : undefined}
     >
@@ -185,6 +192,9 @@ export function BuilderFolioVisual({
               frozen={frozen}
               grayscale={grayscale}
               lightDir={lightDir}
+              tintStrength={tintStrength}
+              palette={palette}
+              finish={finish}
               onError={handleCanvasError}
             />
           </div>

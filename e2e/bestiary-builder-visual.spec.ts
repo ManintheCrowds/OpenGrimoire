@@ -24,7 +24,7 @@ async function seed(request: APIRequestContext) {
     const now = Date.now();
     const fixtures = [
       { id: IDS.builder, name: 'Gyro Builder', lane: 'builder', sprite: '/sprites/opengrimoire-agent/', age: 0, state: 'working' },
-      { id: IDS.scout, name: 'Gyro Scout', lane: 'scout', sprite: '/sprites/opengrimoire-agent/', age: 0, state: 'working' },
+      { id: IDS.scout, name: 'Plain Scout', lane: 'scout', sprite: '/sprites/opengrimoire-agent/', age: 0, state: 'working' },
       { id: IDS.stale, name: 'Gyro Stale', lane: 'builder', sprite: '/sprites/opengrimoire-agent/', age: 180, state: 'idle' },
       { id: IDS.sigil, name: 'Gyro Sigil', lane: 'builder', sprite: 'sigil:builder', age: 0, state: 'idle' },
     ];
@@ -46,7 +46,7 @@ async function seed(request: APIRequestContext) {
           1,
           JSON.stringify([]),
           JSON.stringify([]),
-          JSON.stringify(['gyro']),
+          JSON.stringify(f.lane === 'scout' ? ['patrol'] : ['gyro']),
           f.sprite,
           'seed',
           'private',

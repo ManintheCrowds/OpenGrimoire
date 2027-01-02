@@ -12,6 +12,7 @@ import {
   type BuilderDetailMode,
   type BuilderLightDir,
 } from './builderDetail';
+import type { BotDesignFinish, BotDesignPalette } from '@/lib/bots/design-schema';
 import type { FolioDetailResolution } from './folioDetailRegistry';
 import { RELIT_FRAGMENT_SHADER, RELIT_VERTEX_SHADER } from './relitShader';
 
@@ -50,6 +51,13 @@ function emissionHex(manifest: BuilderDetailManifest, state: AgentSpriteState, a
   return detailState(manifest, state).coreEmissionHex || accentHex;
 }
 
+const FINISH_PRESET: Record<BotDesignFinish, { roughness: number; metalness: number }> = {
+  matte: { roughness: 0.86, metalness: 0.06 },
+  satin: { roughness: 0.48, metalness: 0.18 },
+  metallic: { roughness: 0.24, metalness: 0.82 },
+  arcane: { roughness: 0.34, metalness: 0.42 },
+};
+
 function RelitScene({
   manifest,
   accentHex,
@@ -57,6 +65,8 @@ function RelitScene({
   frozen,
   grayscale,
   lightDir,
+  tintStrength,
+  palette,
   onError,
 }: {
   manifest: BuilderDetailManifest;
@@ -65,6 +75,8 @@ function RelitScene({
   frozen: boolean;
   grayscale: boolean;
   lightDir: BuilderLightDir;
+  tintStrength: number;
+  palette: BotDesignPalette | null;
   onError: () => void;
 }) {
   const sprite = detailState(manifest, state);
@@ -79,7 +91,11 @@ function RelitScene({
     () => new THREE.Vector3(lightDir.x, lightDir.y, lightDir.z).normalize(),
     [lightDir.x, lightDir.y, lightDir.z],
   );
-  const coreHex = emissionHex(manifest, state, accentHex);
+  const stateCore = emissionHex(manifest, state, accentHex);
+  const coreHex =
+    state === 'threshold' || state === 'fracture' || tintStrength <= 0 || !palette
+      ? stateCore
+      : palette.emissive;
 
   useEffect(() => {
     elapsed.current = 0;
@@ -136,8 +152,11 @@ function RelitScene({
       uBackground: { value: new THREE.Color(BACKGROUND) },
       uParallax: { value: 0.035 },
       uGrayscale: { value: grayscale ? 1 : 0 },
+      uTintStrength: { value: tintStrength },
+      uTintPrimary: { value: new THREE.Color(palette?.primary ?? '#FFFFFF') },
+      uTintAccent: { value: new THREE.Color(palette?.accent ?? accentHex) },
     }),
-    [accentHex, coreHex, grayscale, light, manifest.cellHeight, manifest.cellWidth, manifest.columns, manifest.rows, maps, sprite.reducedMotionFrame],
+    [accentHex, coreHex, grayscale, light, manifest.cellHeight, manifest.cellWidth, manifest.columns, manifest.rows, maps, palette, sprite.reducedMotionFrame, tintStrength],
   );
 
   useFrame((_, delta) => {
@@ -158,6 +177,9 @@ function RelitScene({
     material.uniforms.uHeight.value = maps.height;
     material.uniforms.uCoreColor.value = new THREE.Color(coreHex);
     material.uniforms.uRimColor.value = new THREE.Color(accentHex);
+    material.uniforms.uTintStrength.value = tintStrength;
+    material.uniforms.uTintPrimary.value = new THREE.Color(palette?.primary ?? '#FFFFFF');
+    material.uniforms.uTintAccent.value = new THREE.Color(palette?.accent ?? accentHex);
   });
 
   useEffect(() => {
@@ -222,6 +244,46 @@ function tintEmission(root: THREE.Object3D, hex: string) {
   });
 }
 
+function materialRole(name: string): 'primary' | 'secondary' | 'accent' | 'emissive' {
+  const key = name.toLowerCase();
+  if (/(glow|core|led|lamp|visor|molten|ember|screen|emiss)/.test(key)) return 'emissive';
+  if (/(gold|brass|copper|accent|plume|patch|bright)/.test(key)) return 'accent';
+  if (/(chrome|silver|steel|alum|trim|fin)/.test(key)) return 'secondary';
+  return 'primary';
+}
+
+function applyDesignTint(
+  root: THREE.Object3D,
+  palette: BotDesignPalette | null,
+  finish: BotDesignFinish | null,
+  tintStrength: number,
+) {
+  if (!palette || tintStrength <= 0) return;
+  const finishPreset = finish ? FINISH_PRESET[finish] : null;
+  root.traverse((object) => {
+    const mesh = object as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const material of materials) {
+      if (!material || !('color' in material)) continue;
+      const standard = material as THREE.MeshStandardMaterial;
+      const role = materialRole(material.name || '');
+      const hex =
+        role === 'emissive' ? palette.emissive
+        : role === 'accent' ? palette.accent
+        : role === 'secondary' ? palette.secondary
+        : palette.primary;
+      standard.color.set(hex);
+      if (role === 'emissive' && standard.emissive) standard.emissive.set(palette.emissive);
+      if (finishPreset) {
+        if ('roughness' in standard) standard.roughness = finishPreset.roughness;
+        if ('metalness' in standard) standard.metalness = finishPreset.metalness;
+      }
+      material.needsUpdate = true;
+    }
+  });
+}
+
 function fitModel(root: THREE.Object3D) {
   const box = new THREE.Box3().setFromObject(root);
   const size = box.getSize(new THREE.Vector3());
@@ -264,12 +326,18 @@ function ModelScene({
   accentHex,
   state,
   frozen,
+  tintStrength,
+  palette,
+  finish,
 }: {
   modelUrl: string;
   manifest: BuilderDetailManifest;
   accentHex: string;
   state: AgentSpriteState;
   frozen: boolean;
+  tintStrength: number;
+  palette: BotDesignPalette | null;
+  finish: BotDesignFinish | null;
 }) {
   const group = useRef<THREE.Group>(null);
   const { scene, animations } = useGLTF(modelUrl);
@@ -282,13 +350,15 @@ function ModelScene({
 
   useLayoutEffect(() => {
     fitModel(cloned);
-    tintEmission(cloned, coreHex);
-  }, [cloned, coreHex]);
+    applyDesignTint(cloned, palette, finish, tintStrength);
+    tintEmission(cloned, state === 'threshold' || state === 'fracture' ? coreHex : (tintStrength > 0 && palette ? palette.emissive : coreHex));
+  }, [cloned, coreHex, finish, palette, state, tintStrength]);
 
   useEffect(() => {
-    tintEmission(cloned, coreHex);
+    applyDesignTint(cloned, palette, finish, tintStrength);
+    tintEmission(cloned, state === 'threshold' || state === 'fracture' ? coreHex : (tintStrength > 0 && palette ? palette.emissive : coreHex));
     invalidate();
-  }, [cloned, coreHex, invalidate]);
+  }, [cloned, coreHex, finish, invalidate, palette, state, tintStrength]);
 
   useEffect(() => {
     const next = actions[clip];
@@ -365,6 +435,9 @@ export function BuilderDetailCanvas({
   frozen,
   grayscale,
   lightDir,
+  tintStrength = 0,
+  palette = null,
+  finish = null,
   onError,
 }: {
   detail: FolioDetailResolution;
@@ -373,6 +446,9 @@ export function BuilderDetailCanvas({
   frozen: boolean;
   grayscale: boolean;
   lightDir: BuilderLightDir;
+  tintStrength?: number;
+  palette?: BotDesignPalette | null;
+  finish?: BotDesignFinish | null;
   onError: () => void;
 }) {
   return (
@@ -397,6 +473,8 @@ export function BuilderDetailCanvas({
               frozen={frozen}
               grayscale={grayscale}
               lightDir={lightDir}
+              tintStrength={tintStrength}
+              palette={palette}
               onError={onError}
             />
           ) : (
@@ -406,6 +484,9 @@ export function BuilderDetailCanvas({
               accentHex={detail.accentHex}
               state={state}
               frozen={frozen}
+              tintStrength={tintStrength}
+              palette={palette}
+              finish={finish}
             />
           )}
         </Suspense>

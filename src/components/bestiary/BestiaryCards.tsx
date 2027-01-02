@@ -1,10 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { BotEntry } from '@/lib/bots/view';
 import { BestiaryLaneBadge, BestiarySprite, LaneSigil } from './BestiarySprite';
 import { BuilderFolioVisual } from './BuilderFolioVisual';
-import { showsBuilderDetailToggle, type BuilderDetailMode } from './builderDetail';
+import { type BuilderDetailMode } from './builderDetail';
+import {
+  folioDesignLabel,
+  isFolioDetailBotEntry,
+  resolveFolioDetail,
+} from './folioDetailRegistry';
 import { BestiaryReplay } from './BestiaryReplay';
 import {
   attentionDetails,
@@ -459,7 +464,8 @@ export function FolioDrawer({
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [visualMode, setVisualMode] = useState<BuilderDetailMode>('pixel');
-  const builderDetail = Boolean(bot && showsBuilderDetailToggle(bot));
+  const folioDetail = bot ? resolveFolioDetail(bot) : null;
+  const builderDetail = Boolean(folioDetail);
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -538,6 +544,18 @@ export function FolioDrawer({
                   <span>{laneLabel(bot.lane)}</span>
                 </p>
                 <p className="bestiary-mono bestiary-muted">{bot.bot_id}</p>
+                {folioDetail && isFolioDetailBotEntry(folioDetail) ? (
+                  <>
+                    <p
+                      className="bestiary-design-pill"
+                      data-testid="folio-design-pill"
+                      style={{ '--folio-accent': folioDetail.accentHex } as CSSProperties}
+                    >
+                      {folioDesignLabel(folioDetail)}
+                    </p>
+                    <p className="bestiary-muted bestiary-design-bio">{folioDetail.subtitle}</p>
+                  </>
+                ) : null}
                 <div className="bestiary-badges bestiary-folio-badges">
                   <StatusPill bot={bot} />
                   {!isPublicBot(bot) && bot.needs_andre ? <NeedsOperator /> : null}
@@ -553,9 +571,10 @@ export function FolioDrawer({
               </div>
               <BestiaryLaneBadge bot={bot} size={128} />
             </div>
-            {builderDetail ? (
+            {folioDetail ? (
               <BuilderFolioVisual
                 bot={bot}
+                detail={folioDetail}
                 reducedMotion={reducedMotion}
                 mode={visualMode}
                 onModeChange={setVisualMode}

@@ -66,22 +66,34 @@ export function showsBuilderDetailToggle(bot: BestiaryBot): boolean {
   );
 }
 
-export function builderDetailState(state: unknown): BuilderDetailState {
+export function detailState(manifest: BuilderDetailManifest, state: unknown): BuilderDetailState {
   const key: AgentSpriteState = isAgentSpriteState(state) ? state : 'standby';
-  return builderDetailManifest.states[key];
+  return manifest.states[key];
+}
+
+export function builderDetailState(state: unknown): BuilderDetailState {
+  return detailState(builderDetailManifest, state);
+}
+
+export function resolveDetailUrl(path: string, base: string): string {
+  if (path.startsWith('/')) return path;
+  return base + path.replace(/^\.\//, '');
 }
 
 export function resolveBuilderDetailUrl(path: string): string {
-  if (path.startsWith('/')) return path;
-  return BUILDER_DETAIL_BASE + path.replace(/^\.\//, '');
+  return resolveDetailUrl(path, BUILDER_DETAIL_BASE);
 }
 
-export function builderDetailAssetUrls(data: BuilderDetailManifest = builderDetailManifest): string[] {
-  const urls = [data.model, BUILDER_DETAIL_MANIFEST_URL];
+export function detailAssetUrls(data: BuilderDetailManifest, manifestUrl: string): string[] {
+  const urls = [data.model, manifestUrl];
   for (const state of Object.values(data.states)) {
     urls.push(state.sheet, ...Object.values(state.maps));
   }
   return urls;
+}
+
+export function builderDetailAssetUrls(data: BuilderDetailManifest = builderDetailManifest): string[] {
+  return detailAssetUrls(data, BUILDER_DETAIL_MANIFEST_URL);
 }
 
 export type BuilderLightDir = { x: number; y: number; z: number };

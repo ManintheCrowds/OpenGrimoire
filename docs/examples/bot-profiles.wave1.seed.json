@@ -1,0 +1,34 @@
+[
+  {
+    "bot_id": "demo-warden",
+    "name": "Warden",
+    "lane": "security",
+    "current_work": "Watching the folio shield",
+    "sprite_ref": "/sprites/opengrimoire-agent/",
+    "visibility": "private"
+  },
+  {
+    "bot_id": "demo-esoterica",
+    "name": "Esoterica",
+    "lane": "research",
+    "current_work": "Reading the rune halo",
+    "sprite_ref": "/sprites/opengrimoire-agent/",
+    "visibility": "private"
+  },
+  {
+    "bot_id": "demo-forge",
+    "name": "Forge",
+    "lane": "ops",
+    "current_work": "Tending the crucible",
+    "sprite_ref": "/sprites/opengrimoire-agent/",
+    "visibility": "private"
+  },
+  {
+    "bot_id": "demo-homelab",
+    "name": "Homelab Shrine",
+    "lane": "ops",
+    "current_work": "Keeping the rack shrine lit",
+    "sprite_ref": "/sprites/opengrimoire-agent/",
+    "visibility": "private"
+  }
+]

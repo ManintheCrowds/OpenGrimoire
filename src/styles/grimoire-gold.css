@@ -517,6 +517,26 @@
   padding-right: 44px;
 }
 
+.bestiary[data-theme="grimoire-gold"] .bestiary-design-pill {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  margin: 0;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--folio-accent, var(--gold-bright)) 55%, var(--border-hairline));
+  border-radius: 999px;
+  color: var(--folio-accent, var(--gold-bright));
+  background: color-mix(in srgb, var(--folio-accent, var(--gold-bright)) 12%, var(--bg-obsidian));
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.bestiary[data-theme="grimoire-gold"] .bestiary-design-bio {
+  margin: 0;
+  font-size: 12px;
+}
+
 .bestiary[data-theme="grimoire-gold"] .bestiary-builder-visual {
   display: flex;
   flex-direction: column;

@@ -233,6 +233,21 @@ node scripts/bots-storage.mjs seed
 The loader sets `provenance` to `seed`; clients cannot submit that provenance themselves.
 Both commands use `OPENGRIMOIRE_DB_PATH` or the default `data/opengrimoire.sqlite`.
 
+Wave 1 folio designs resolve from bot id, display name, or alias even when the bot is
+outside the Builder lane. Matching keys are `warden`, `esoterica`, `forge`, and
+`homelab` / `homelab-build-forum` / `homelab-shrine`. Example profiles live in
+[examples/bot-profiles.wave1.seed.json](examples/bot-profiles.wave1.seed.json).
+Unmatched Builder-lane bots that still use `/sprites/opengrimoire-agent/` keep the
+shared Arcane Gyro Relit/3D fallback. Pixel sprites and stored `sprite_ref` values
+are unchanged.
+
+## Folio detail assets
+
+Relit atlases and GLB models for the folio viewer live under
+`public/sprites/opengrimoire-agent-detail/<bot>/` and
+`public/models/opengrimoire-agent/<bot>.glb`. The per-bot registry is
+`src/components/bestiary/folioDetailRegistry.ts`.
+
 ## MCP
 
 The stdio server in [scripts/mcp-opengrimoire](../scripts/mcp-opengrimoire/README.md) exposes

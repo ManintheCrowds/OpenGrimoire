@@ -63,7 +63,7 @@ const CAPABILITIES = {
     {
       id: 'operator_observability_probes',
       summary:
-        'Internal operator surface: ingest path/connectivity probe summaries (e.g. traceroute-to-Cursor) from trusted runners; list and delete under /admin/observability. target_host allowlist in code.',
+        'Internal operator surface: ingest path/connectivity probe summaries (e.g. traceroute-to-Cursor), routine_run records, and watchtower_scan metadata from trusted runners; list and delete under /admin/observability. target_host allowlist in code; routine_run and watchtower_scan use sentinel hosts.',
       ui_path: '/admin/observability',
       api: 'POST /api/operator-probes/ingest; GET /api/admin/operator-probes; GET|DELETE /api/admin/operator-probes/:id',
       data_source: 'SQLite table operator_probe_runs (TTL via OPERATOR_PROBE_RETENTION_DAYS)',

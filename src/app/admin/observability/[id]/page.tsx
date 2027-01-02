@@ -6,6 +6,11 @@ import { useRouter, useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Layout from '@/components/Layout';
 import { isOpenGrimoireAdminSessionUser } from '@/lib/opengrimoire-admin';
+import {
+  watchtowerScanExitChipClass,
+  watchtowerScanListDisplay,
+  watchtowerScanSeverityChipClass,
+} from '../watchtowerScanDisplay';
 
 type ProbeDetail = {
   id: string;
@@ -123,6 +128,93 @@ export default function AdminObservabilityDetailPage() {
   );
 }
 
+function WatchtowerScanDetail({ probeType, summary }: { probeType: string; summary: unknown }) {
+  const scan = watchtowerScanListDisplay(probeType, summary);
+  if (!scan) return null;
+  return (
+    <div className="mb-6 space-y-3" data-testid="operator-probe-scan-detail">
+      <h2 className="text-lg font-semibold text-gray-900">Watchtower scan</h2>
+      <p className="text-sm text-gray-600">
+        Metadata from{' '}
+        <a
+          className="text-blue-600 underline"
+          href="https://github.com/ManintheCrowds/moltbook_watchtower"
+          rel="noopener noreferrer"
+          target="_blank"
+        >
+          moltbook_watchtower
+        </a>{' '}
+        <code className="text-xs">watchtower_scan</code>. Snippets and raw text are not stored.
+      </p>
+      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+        <div>
+          <dt className="text-gray-500">Source</dt>
+          <dd data-testid="operator-probe-scan-detail-source">{scan.source}</dd>
+        </div>
+        <div>
+          <dt className="text-gray-500">Scanner version</dt>
+          <dd>{scan.scannerVersion}</dd>
+        </div>
+        <div>
+          <dt className="text-gray-500">Scanned at</dt>
+          <dd>{scan.scannedAt}</dd>
+        </div>
+        <div>
+          <dt className="text-gray-500">Exit / fail-on</dt>
+          <dd className="flex items-center gap-2">
+            <span className={watchtowerScanExitChipClass(scan.exitCode)} data-testid="operator-probe-scan-detail-exit">
+              exit {scan.exitCode}
+            </span>
+            <span>fail-on {scan.failOn}</span>
+          </dd>
+        </div>
+        <div>
+          <dt className="text-gray-500">Counts by severity</dt>
+          <dd data-testid="operator-probe-scan-detail-counts">
+            total {scan.total} · high {scan.high} · medium {scan.medium} · low {scan.low}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-gray-500">Counts by analyzer</dt>
+          <dd>
+            {scan.analyzerCounts.length === 0
+              ? 'none'
+              : scan.analyzerCounts.map((a) => `${a.analyzer} ${a.count}`).join(' · ')}
+          </dd>
+        </div>
+      </dl>
+      {scan.findings.length > 0 ? (
+        <div className="overflow-x-auto border rounded-lg">
+          <table className="min-w-full text-sm" data-testid="operator-probe-scan-detail-findings">
+            <thead className="bg-gray-50 text-left">
+              <tr>
+                <th className="p-2">Rule</th>
+                <th className="p-2">Severity</th>
+                <th className="p-2">Analyzer</th>
+                <th className="p-2">Line</th>
+              </tr>
+            </thead>
+            <tbody>
+              {scan.findings.map((f, i) => (
+                <tr key={`${f.ruleId}-${f.analyzer}-${i}`} className="border-t border-gray-100">
+                  <td className="p-2 font-mono text-xs">{f.ruleId}</td>
+                  <td className="p-2">
+                    <span className={watchtowerScanSeverityChipClass(f.severity)}>{f.severity}</span>
+                  </td>
+                  <td className="p-2">{f.analyzer}</td>
+                  <td className="p-2 text-gray-600">{f.line ?? '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="text-sm text-gray-600">No findings in the stored summary.</p>
+      )}
+    </div>
+  );
+}
+
 function ProbeDetailView({
   row,
   deleteMutation,
@@ -164,6 +256,8 @@ function ProbeDetailView({
                 <span className="text-gray-500">Expires</span> {row.expires_at}
               </div>
             </div>
+
+            <WatchtowerScanDetail probeType={row.probe_type} summary={row.summary} />
 
             <h2 className="text-lg font-semibold text-gray-900 mb-2">Summary (JSON)</h2>
             <pre className="text-xs bg-gray-50 border rounded p-3 overflow-x-auto mb-6 max-h-64 overflow-y-auto">

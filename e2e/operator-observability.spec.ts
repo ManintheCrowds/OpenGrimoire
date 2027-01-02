@@ -241,3 +241,91 @@ test.describe('Operator observability — routine_run records', () => {
     expect(del.status()).toBe(200);
   });
 });
+
+test.describe('Operator observability — watchtower_scan records', () => {
+  test('watchtower_scan ingest rejects snippet fields (strict body)', async ({ request }) => {
+    const res = await request.post('/api/operator-probes/ingest', {
+      headers: {
+        'Content-Type': 'application/json',
+        'x-operator-probe-ingest-key': E2E_OPERATOR_PROBE_INGEST_SECRET,
+      },
+      data: {
+        probe_type: 'watchtower_scan',
+        runner_id: 'e2e-watchtower-strict',
+        runner_type: 'ci',
+        summary: {
+          scanner_version: 1,
+          scanned_at: '2026-12-30T15:00:00Z',
+          source: 'notes.md',
+          exit_code: 1,
+          fail_on: 'high',
+          counts_by_severity: { total: 1, high: 1, medium: 0, low: 0 },
+          counts_by_analyzer: { leak: 1 },
+          findings: [{ rule_id: 'bearer_token', severity: 'high', analyzer: 'leak', redacted_snippet: 'Bearer ***' }],
+        },
+      },
+    });
+    expect(res.status()).toBe(400);
+  });
+
+  test('watchtower_scan ingest appears in /admin/observability with source and exit code', async ({
+    request,
+    page,
+  }) => {
+    const stamp = Date.now();
+    const source = `e2e-scan-${stamp}.md`;
+    const res = await request.post('/api/operator-probes/ingest', {
+      headers: {
+        'Content-Type': 'application/json',
+        'x-operator-probe-ingest-key': E2E_OPERATOR_PROBE_INGEST_SECRET,
+      },
+      data: {
+        probe_type: 'watchtower_scan',
+        runner_id: `e2e-watchtower-${stamp}`,
+        runner_type: 'ci',
+        summary: {
+          scanner_version: 1,
+          scanned_at: '2026-12-30T15:00:00Z',
+          source,
+          exit_code: 1,
+          fail_on: 'high',
+          counts_by_severity: { total: 1, high: 1, medium: 0, low: 0 },
+          counts_by_analyzer: { leak: 1 },
+          findings: [{ rule_id: 'bearer_token', severity: 'high', analyzer: 'leak' }],
+        },
+      },
+    });
+    expect(res.status()).toBe(201);
+    const { id: runId } = (await res.json()) as { id: string };
+
+    const list = await request.get('/api/admin/operator-probes', {
+      headers: { 'x-operator-probe-admin-key': E2E_OPERATOR_PROBE_ADMIN_SECRET },
+    });
+    expect(list.status()).toBe(200);
+    const { items } = (await list.json()) as {
+      items: { id: string; probe_type: string; target_host: string; summary: Record<string, unknown> }[];
+    };
+    const item = items.find((i) => i.id === runId);
+    expect(item?.probe_type).toBe('watchtower_scan');
+    expect(item?.target_host).toBe('scan');
+    expect(item?.summary.source).toBe(source);
+
+    await loginAsAdmin(page);
+    await page.goto('/admin/observability');
+    await expect(page.getByTestId(`operator-probe-run-${runId}`)).toBeVisible();
+    await expect(page.getByTestId(`operator-probe-scan-source-${runId}`)).toHaveText(source);
+    await expect(page.getByTestId(`operator-probe-scan-exit-${runId}`)).toHaveText('exit 1');
+
+    await Promise.all([
+      page.waitForURL(`**/admin/observability/${runId}`),
+      page.getByTestId(`operator-probe-detail-link-${runId}`).click(),
+    ]);
+    await expect(page.getByTestId('operator-probe-scan-detail')).toBeVisible();
+    await expect(page.getByTestId('operator-probe-scan-detail-source')).toHaveText(source);
+
+    const del = await request.delete(`/api/admin/operator-probes/${encodeURIComponent(runId)}`, {
+      headers: { 'x-operator-probe-admin-key': E2E_OPERATOR_PROBE_ADMIN_SECRET },
+    });
+    expect(del.status()).toBe(200);
+  });
+});

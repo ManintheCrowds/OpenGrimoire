@@ -375,9 +375,9 @@ export const openApiDocument = {
     },
     '/api/operator-probes/ingest': {
       post: {
-        summary: 'Ingest operator path/probe run (allowlisted target_host) or routine run record',
+        summary: 'Ingest operator path/probe run (allowlisted target_host), routine run record, or watchtower scan',
         description:
-          'Body is discriminated by probe_type. cursor_path_analysis: probe_type, target_host (allowlisted), runner_id, runner_type, summary (object), optional raw_blob. routine_run (strict, unknown keys rejected; no target_host/raw_blob): probe_type, runner_id, runner_type, summary { agent_id, routine_id, routine_name?, fired_at (ISO 8601), finished_at?, outcome: done | nothing_to_do | failed, reason? (<=500 chars) }. Auth: operator session cookie OR x-operator-probe-ingest-key when OPERATOR_PROBE_INGEST_SECRET is set.',
+          'Body is discriminated by probe_type. cursor_path_analysis: probe_type, target_host (allowlisted), runner_id, runner_type, summary (object), optional raw_blob. routine_run (strict, unknown keys rejected; no target_host/raw_blob): probe_type, runner_id, runner_type, summary { agent_id, routine_id, routine_name?, fired_at (ISO 8601), finished_at?, outcome: done | nothing_to_do | failed, reason? (<=500 chars) }. watchtower_scan (strict, metadata-only; no snippets/raw text/target_host/raw_blob): probe_type, runner_id, runner_type, summary { scanner_version, scanned_at (ISO 8601), source (label), exit_code: 0|1|2, fail_on: high|medium|low|none, counts_by_severity { total, high, medium, low }, counts_by_analyzer, findings[{ rule_id, severity, analyzer, line? }] (<=50) }. Auth: operator session cookie OR x-operator-probe-ingest-key when OPERATOR_PROBE_INGEST_SECRET is set.',
         security: [{ OperatorProbeIngestKey: [] }, { OperatorSession: [] }],
         responses: {
           '201': { description: 'id + expires_at' },

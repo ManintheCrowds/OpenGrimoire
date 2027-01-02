@@ -124,6 +124,13 @@ curl -sS -X POST "$BASE/api/operator-probes/ingest" \
 
 `outcome` is one of `done` \| `nothing_to_do` \| `failed`. `/admin/observability` shows the routine label, agent id, outcome, and reason for these rows.
 
+**Watchtower scan records** (`probe_type: "watchtower_scan"`) ingest metadata from [moltbook_watchtower](https://github.com/ManintheCrowds/moltbook_watchtower) `watchtower_scan` (`python -m src.watchtower_scan`). The body is **strict** (unknown keys → **400**) and has **no** `target_host` / `raw_blob`; rows are stored with `target_host` = `scan`. The summary is metadata only: scanner version, `scanned_at` (ISO datetime with offset), source **label** (not an absolute path), `exit_code` `0|1|2`, `fail_on`, counts by severity and analyzer, and at most 50 findings (`rule_id`, `severity`, `analyzer`, optional `line`). **Never** send snippets, raw file text, or `raw_blob`. Bridge: [`scripts/watchtower-scan-ingest/`](../scripts/watchtower-scan-ingest/README.md) (drops snippets, loopback-only by default).
+
+```bash
+python -m src.watchtower_scan notes.md \
+  | node scripts/watchtower-scan-ingest/ingest.mjs --source notes.md --fail-on high
+```
+
 When **`OPERATOR_PROBE_ADMIN_SECRET`** is set, list/detail/delete without a browser session:
 
 ```bash

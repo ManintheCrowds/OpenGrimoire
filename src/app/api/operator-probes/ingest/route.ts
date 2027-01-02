@@ -5,6 +5,7 @@ import { requireOperatorProbeIngestOrAdminSession } from '@/lib/operator-observa
 import {
   operatorProbeIngestBodySchema,
   ROUTINE_RUN_TARGET_HOST,
+  WATCHTOWER_SCAN_TARGET_HOST,
 } from '@/lib/operator-observability/schemas';
 import { insertOperatorProbeRun } from '@/lib/storage/repositories/operator-probes';
 
@@ -31,15 +32,27 @@ export async function POST(request: Request) {
 
   const body = parsed.data;
   let host: string;
-  if (body.probe_type === 'routine_run') {
-    host = ROUTINE_RUN_TARGET_HOST;
-  } else {
-    host = body.target_host.trim().toLowerCase();
-    if (!isAllowedOperatorProbeTargetHost(host)) {
-      return NextResponse.json(
-        { error: 'Invalid target_host', detail: 'Host is not on the operator probe allowlist.' },
-        { status: 400 }
-      );
+  switch (body.probe_type) {
+    case 'routine_run':
+      host = ROUTINE_RUN_TARGET_HOST;
+      break;
+    case 'watchtower_scan':
+      host = WATCHTOWER_SCAN_TARGET_HOST;
+      break;
+    case 'cursor_path_analysis': {
+      host = body.target_host.trim().toLowerCase();
+      if (!isAllowedOperatorProbeTargetHost(host)) {
+        return NextResponse.json(
+          { error: 'Invalid target_host', detail: 'Host is not on the operator probe allowlist.' },
+          { status: 400 }
+        );
+      }
+      break;
+    }
+    default: {
+      const _exhaustive: never = body;
+      void _exhaustive;
+      return NextResponse.json({ error: 'Validation failed' }, { status: 400 });
     }
   }
 

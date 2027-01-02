@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { BotEntry } from '@/lib/bots/view';
 import { BestiaryLaneBadge, BestiarySprite, LaneSigil } from './BestiarySprite';
+import { BuilderFolioVisual } from './BuilderFolioVisual';
+import { showsBuilderDetailToggle, type BuilderDetailMode } from './builderDetail';
 import { BestiaryReplay } from './BestiaryReplay';
 import {
   attentionDetails,
@@ -456,10 +458,16 @@ export function FolioDrawer({
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const [visualMode, setVisualMode] = useState<BuilderDetailMode>('pixel');
+  const builderDetail = Boolean(bot && showsBuilderDetailToggle(bot));
 
   useEffect(() => {
     closeRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    setVisualMode('pixel');
+  }, [bot?.bot_id]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -518,7 +526,11 @@ export function FolioDrawer({
           <>
             <ProvenanceBanner bot={bot} />
             <div className="bestiary-folio-header">
-              <BestiarySprite bot={bot} size={128} animate={!reducedMotion} />
+              <BestiarySprite
+                bot={bot}
+                size={128}
+                animate={!reducedMotion && !(builderDetail && visualMode !== 'pixel')}
+              />
               <div className="bestiary-folio-title">
                 <h2 id="bestiary-folio-title">{bot.name}</h2>
                 <p className="bestiary-lane">
@@ -541,6 +553,14 @@ export function FolioDrawer({
               </div>
               <BestiaryLaneBadge bot={bot} size={128} />
             </div>
+            {builderDetail ? (
+              <BuilderFolioVisual
+                bot={bot}
+                reducedMotion={reducedMotion}
+                mode={visualMode}
+                onModeChange={setVisualMode}
+              />
+            ) : null}
           </>
         ) : (
           <div className="bestiary-folio-placeholder" aria-busy={loading}>

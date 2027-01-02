@@ -209,6 +209,10 @@ export function folioDesignLabel(entry: FolioDetailBotEntry): string {
   return `${FOLIO_ARCHETYPE_LABEL[entry.archetype]} · ${entry.title}`;
 }
 
+export function folioDesignLabelFromSpec(spec: BotDesignSpec, entry: FolioDetailResolution): string {
+  return `${FOLIO_ARCHETYPE_LABEL[spec.archetype]} · ${entry.title}`;
+}
+
 export function isFolioDetailBotEntry(entry: FolioDetailResolution): entry is FolioDetailBotEntry {
   return entry.kind === 'bot';
 }

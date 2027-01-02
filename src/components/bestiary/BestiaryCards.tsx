@@ -9,6 +9,7 @@ import { type BuilderDetailMode } from './builderDetail';
 import {
   botDesignSpec,
   folioDesignLabel,
+  folioDesignLabelFromSpec,
   isFolioDetailBotEntry,
   resolveFolioDetail,
 } from './folioDetailRegistry';
@@ -560,11 +561,13 @@ export function FolioDrawer({
                     <p
                       className="bestiary-design-pill"
                       data-testid="folio-design-pill"
-                      style={{ '--folio-accent': folioDetail.accentHex } as CSSProperties}
+                      style={{ '--folio-accent': resolvedSpec?.palette.accent ?? folioDetail.accentHex } as CSSProperties}
                     >
-                      {folioDesignLabel(folioDetail)}
+                      {resolvedSpec ? folioDesignLabelFromSpec(resolvedSpec, folioDetail) : folioDesignLabel(folioDetail)}
                     </p>
-                    <p className="bestiary-muted bestiary-design-bio">{folioDetail.subtitle}</p>
+                    <p className="bestiary-muted bestiary-design-bio">
+                      {resolvedSpec?.lore?.visualNote ?? folioDetail.subtitle}
+                    </p>
                   </>
                 ) : null}
                 <div className="bestiary-badges bestiary-folio-badges">

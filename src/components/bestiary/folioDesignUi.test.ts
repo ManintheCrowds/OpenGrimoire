@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildBotEntry, toPublicBot, type BotEntry } from '@/lib/bots/view';
 import { validateStoredBotProfile } from '@/lib/bots/schema';
 import { FolioDrawer } from './BestiaryCards';
-import { folioTintStrength, resolveFolioDetail } from './folioDetailRegistry';
+import { folioDesignLabelFromSpec, folioTintStrength, resolveFolioDetail } from './folioDetailRegistry';
 import { RELIT_FRAGMENT_SHADER } from './relitShader';
 
 vi.mock('server-only', () => ({}));
@@ -68,6 +68,14 @@ describe('folio design UI contracts', () => {
       design_spec: { ...builder.design_spec, inferred: false, palette: { ...builder.design_spec.palette, accent: '#C470FF' } },
     };
     expect(folioTintStrength(overridden)).toBeGreaterThan(0);
+  });
+
+  it('shows the spec archetype on the folio pill even when only archetype changes', () => {
+    const warden = makeBot({ name: 'Warden', lane: 'security' });
+    const detail = resolveFolioDetail(warden);
+    expect(detail).not.toBeNull();
+    if (!detail) return;
+    expect(folioDesignLabelFromSpec({ ...warden.design_spec, archetype: 'place' }, detail)).toBe('Place · Warden');
   });
 
   it('applies grayscale after tinting in the relit shader and keeps ops emission states distinct', () => {

@@ -19,6 +19,8 @@ import {
   type BotProfile,
 } from './schema';
 import { BESTIARY_ACTIVE_MAX_MIN, computeBotFreshness } from './freshness';
+import { loadDesignOverrideMap, resolveBotDesignSpec } from './design-resolve';
+import type { BotDesignSpec } from './design-schema';
 
 type MissingReason = 'not_reported' | 'no_profile_record' | 'no_status_record' | 'stored_record_invalid';
 type ApprovalTarget = BotProfile['pending_approvals'][number]['target'];
@@ -59,6 +61,7 @@ export function buildBotEntry(
   record: BotProfileRecord | undefined,
   team: TeamStatusRecord | undefined,
   now: Date,
+  designOverride: BotDesignSpec | null = null,
 ) {
   const profile = record?.profile ?? null;
   const times: string[] = [];
@@ -149,6 +152,17 @@ export function buildBotEntry(
     reported_by: 'shared key' as const,
     source_missing: sourceMissing,
     source_missing_fields: null as Record<string, MissingReason> | null,
+    design_spec: resolveBotDesignSpec(
+      {
+        bot_id: botId,
+        name: profile?.name ?? (team ? safeTeamText(team.name) : null) ?? botId,
+        lane: profile?.lane ?? 'other',
+        skills: presented?.skills ?? null,
+        sprite_ref: sprite.sprite_ref,
+        sprite_fallback: sprite.sprite_fallback,
+      },
+      designOverride,
+    ),
   };
 
   const missing: Record<string, MissingReason> = {};
@@ -293,13 +307,19 @@ function allEntries(now: Date): BotEntry[] {
   const profiles = new Map(listLatestBotProfiles(now).map((p) => [p.bot_id, p]));
   const teams = new Map(listLatestTeamStatus().map((t) => [t.agent_id, t]));
   const personal = listPersonalBotIds();
+  const overrides = loadDesignOverrideMap();
   const ids = new Set<string>();
   profiles.forEach((_v, k) => ids.add(k));
   teams.forEach((_v, k) => ids.add(k));
   const entries: BotEntry[] = [];
   ids.forEach((id) => {
     if (isBotId(id)) {
-      entries.push(protectEntry(buildBotEntry(id, profiles.get(id), teams.get(id), now), personal.has(id)));
+      entries.push(
+        protectEntry(
+          buildBotEntry(id, profiles.get(id), teams.get(id), now, overrides.get(id) ?? null),
+          personal.has(id),
+        ),
+      );
     }
   });
   return entries;
@@ -498,7 +518,10 @@ export function getBot(botId: string, now: Date = new Date()) {
   const profiles = listBotProfileHistory(botId, 20, now);
   const teams = listTeamStatusHistory({ limit: 20, before: null, agentId: botId }).records;
   if (profiles.length === 0 && teams.length === 0) return null;
-  const bot = protectEntry(buildBotEntry(botId, profiles[0], teams[0], now), isPersonalBot(botId));
+  const bot = protectEntry(
+    buildBotEntry(botId, profiles[0], teams[0], now, loadDesignOverrideMap().get(botId) ?? null),
+    isPersonalBot(botId),
+  );
   const history = [
     ...profiles.map((p) => ({
       type: 'profile' as const,

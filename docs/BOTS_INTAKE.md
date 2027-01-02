@@ -14,6 +14,7 @@ identifier as the team `agent_id`; live state remains in `team_status_records`
 | `/api/bots/replay` | GET | `x-brain-map-key` or operator session | Read-only temporal replay across bots |
 | `/api/bots/:id/replay` | GET | `x-brain-map-key` or operator session | Read-only temporal replay for one bot |
 | `/api/bots/:id` | GET | `x-brain-map-key` or operator session | One joined entry and the latest 20 history summaries |
+| `/api/bots/:id/design` | PUT, DELETE | Operator session only | Store or clear a design override; heartbeat keys are refused |
 
 The dashboard read key is not accepted on these routes. Writes require
 `ALIGNMENT_CONTEXT_API_SECRET`; reads require `BRAIN_MAP_SECRET`. An unset secret returns 503.
@@ -240,6 +241,12 @@ outside the Builder lane. Matching keys are `warden`, `esoterica`, `forge`, and
 Unmatched Builder-lane bots that still use `/sprites/opengrimoire-agent/` keep the
 shared Arcane Gyro Relit/3D fallback. Pixel sprites and stored `sprite_ref` values
 are unchanged.
+
+Operator detail responses include a resolved `design_spec`. A saved override lives in
+`bot_design_overrides` and survives later heartbeats and 90-day profile pruning.
+`PUT`/`DELETE /api/bots/:id/design` require an operator session, loopback, and a matching
+Origin or Referer. The shared heartbeat `x-alignment-context-key` is rejected on this route.
+Public projections omit `design_spec` and lore.
 
 ## Folio detail assets
 

@@ -286,3 +286,10 @@ export const botProfileRecords = sqliteTable(
 export const botPersonalClassifications = sqliteTable('bot_personal_classifications', {
   botId: text('bot_id').primaryKey().notNull(),
 });
+
+/** Operator design overrides. Independent of append-only profile history and 90-day pruning. */
+export const botDesignOverrides = sqliteTable('bot_design_overrides', {
+  botId: text('bot_id').primaryKey().notNull(),
+  specJson: text('spec_json').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});

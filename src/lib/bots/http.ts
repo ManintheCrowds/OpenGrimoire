@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
+import { requireOpenGrimoireAdminRoute } from '@/lib/alignment-context/admin-auth';
 import { checkAlignmentContextApiGate } from '@/lib/alignment-context/api-auth';
 import { refuseDashboardReadKey } from '@/lib/auth/dashboard-read-key';
 import { authorizeBrainMapRequest } from '@/lib/brain-map/request-auth';
+import { BOT_DESIGN_MAX_BODY_BYTES } from './design-schema';
 import { BOTS_HEARTBEAT_MAX_BODY_BYTES, type BotErrorClass } from './schema';
 
 export const BOTS_CACHE_CONTROL = 'private, no-store';
@@ -35,6 +37,7 @@ export function botsError(
     const p = new URL(request.url).pathname;
     if (p === '/api/bots/heartbeat' || p === '/api/bots/digest' || p === '/api/bots/replay') route = p;
     else if (/^\/api\/bots\/[^/]+\/replay$/.test(p)) route = '/api/bots/[id]/replay';
+    else if (/^\/api\/bots\/[^/]+\/design$/.test(p)) route = '/api/bots/[id]/design';
     else if (p !== '/api/bots') route = '/api/bots/[id]';
   } catch {
     /* keep the fixed route */
@@ -78,6 +81,57 @@ export async function botsWriteGate(request: Request): Promise<NextResponse | nu
   return gate.ok ? null : privateResponse(gate.response);
 }
 
+function requestOrigin(request: Request): string | null {
+  try {
+    const url = new URL(request.url);
+    const host = request.headers.get('host');
+    const hostname = host === null ? url.host : host;
+    return `${url.protocol}//${hostname}`;
+  } catch {
+    return null;
+  }
+}
+
+function originMatches(candidate: string, expected: string): boolean {
+  try {
+    return new URL(candidate).origin === new URL(expected).origin;
+  } catch {
+    return false;
+  }
+}
+
+/** Cookie-authenticated design writes fail closed unless Origin or Referer matches this host. */
+export function checkBotsDesignOrigin(request: Request): NextResponse | null {
+  const expected = requestOrigin(request);
+  if (!expected) return botsError(request, 'invalid_body');
+  const origin = request.headers.get('origin');
+  if (origin) {
+    return originMatches(origin, expected) ? null : botsError(request, 'invalid_body');
+  }
+  const referer = request.headers.get('referer');
+  if (referer) {
+    return originMatches(referer, expected) ? null : botsError(request, 'invalid_body');
+  }
+  return botsError(request, 'invalid_body');
+}
+
+/**
+ * Design overrides are operator-session writes. The shared heartbeat key is never accepted,
+ * even when it would authorize `/api/bots/heartbeat`.
+ */
+export async function botsDesignWriteGate(request: Request): Promise<NextResponse | null> {
+  const local = checkBotsLoopback(request);
+  if (local) return local;
+  if (request.headers.has('x-alignment-context-key')) {
+    return botsJson({ error: 'Unauthorized' }, 401);
+  }
+  const origin = checkBotsDesignOrigin(request);
+  if (origin) return origin;
+  const auth = await requireOpenGrimoireAdminRoute();
+  if (auth.ok) return null;
+  return privateResponse(auth.response);
+}
+
 export async function botsReadGate(request: Request): Promise<NextResponse | null> {
   const local = checkBotsLoopback(request);
   if (local) return local;
@@ -99,11 +153,14 @@ export function botsMethodNotAllowed(allow: string) {
 type BodyResult = { ok: true; value: unknown } | { ok: false; error: BotErrorClass };
 
 /** Enforce the cap on raw bytes before decoding or parsing JSON. */
-export async function readBotBody(request: Request): Promise<BodyResult> {
+export async function readBotBody(
+  request: Request,
+  maxBytes = BOTS_HEARTBEAT_MAX_BODY_BYTES,
+): Promise<BodyResult> {
   const declared = request.headers.get('content-length');
   if (declared !== null) {
     if (!/^\d+$/.test(declared.trim())) return { ok: false, error: 'invalid_body' };
-    if (Number(declared) > BOTS_HEARTBEAT_MAX_BODY_BYTES) return { ok: false, error: 'body_too_large' };
+    if (Number(declared) > maxBytes) return { ok: false, error: 'body_too_large' };
   }
   if (!request.body) return { ok: false, error: 'invalid_json' };
 
@@ -116,7 +173,7 @@ export async function readBotBody(request: Request): Promise<BodyResult> {
         const { done, value } = await reader.read();
         if (done) break;
         total += value.byteLength;
-        if (total > BOTS_HEARTBEAT_MAX_BODY_BYTES) {
+        if (total > maxBytes) {
           try {
             await reader.cancel();
           } catch {
@@ -144,4 +201,8 @@ export async function readBotBody(request: Request): Promise<BodyResult> {
   } catch {
     return { ok: false, error: 'invalid_json' };
   }
+}
+
+export async function readBotDesignBody(request: Request): Promise<BodyResult> {
+  return readBotBody(request, BOT_DESIGN_MAX_BODY_BYTES);
 }

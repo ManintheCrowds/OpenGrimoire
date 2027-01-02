@@ -517,6 +517,12 @@ export default function AdminBestiaryPage() {
             setDetailLoading(true);
             setSelected({ id, bot: known ?? null });
           }}
+          canWriteDesign={!publicView}
+          onDesignSaved={() => {
+            previousDetailKey.current = null;
+            setDetailRetry((value) => value + 1);
+            setRefresh((value) => value + 1);
+          }}
         />
       ) : null}
     </section>

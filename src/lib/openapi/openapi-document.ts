@@ -920,6 +920,32 @@ export const openApiDocument = {
         }
       }
     },
+    '/api/bots/{id}/design': {
+      "put": {
+        summary: 'Store an operator bot design override',
+        description:
+          'Requires an operator session, loopback, and a matching Origin or Referer. The shared heartbeat key is refused. Body is a strict BotDesignSpec v1 with inferred false.',
+        security: [{ OperatorSession: [] }],
+        responses: {
+          '200': { description: 'Saved design override' },
+          '400': { description: 'Invalid spec, inferred true, CSRF/Origin failure, or scan hit' },
+          '401': { description: 'Missing operator session or heartbeat key presented' },
+          '403': { description: 'Dashboard read key or non-loopback host refused' },
+          '404': { description: 'No profile row for bot_id' },
+          '413': { description: 'Body larger than 4 KiB' },
+        },
+      },
+      delete: {
+        summary: 'Clear a bot design override',
+        description: 'Idempotent. Restores deterministic inferred design output.',
+        security: [{ OperatorSession: [] }],
+        responses: {
+          '200': { description: 'Override cleared or already absent' },
+          '401': { description: 'Missing operator session or heartbeat key presented' },
+          '403': { description: 'Dashboard read key or non-loopback host refused' },
+        },
+      },
+    },
     '/api/team/v1/state': {
       get: {
         summary: 'Team state: latest status row per agent (schema_version 1)',

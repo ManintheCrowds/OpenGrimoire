@@ -1,15 +1,19 @@
 'use client';
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import type { BotDesignSpec } from '@/lib/bots/design-schema';
 import type { BotEntry } from '@/lib/bots/view';
 import { BestiaryLaneBadge, BestiarySprite, LaneSigil } from './BestiarySprite';
 import { BuilderFolioVisual } from './BuilderFolioVisual';
 import { type BuilderDetailMode } from './builderDetail';
 import {
+  botDesignSpec,
   folioDesignLabel,
+  folioDesignLabelFromSpec,
   isFolioDetailBotEntry,
   resolveFolioDetail,
 } from './folioDetailRegistry';
+import { FolioDesignCustomizer } from './FolioDesignCustomizer';
 import { BestiaryReplay } from './BestiaryReplay';
 import {
   attentionDetails,
@@ -449,6 +453,8 @@ export function FolioDrawer({
   onClose,
   onSelect,
   onRetry,
+  canWriteDesign = false,
+  onDesignSaved,
 }: {
   bot: BestiaryBot | null;
   pendingId?: string;
@@ -460,11 +466,16 @@ export function FolioDrawer({
   onClose: () => void;
   onSelect: (id: string) => void;
   onRetry?: () => void;
+  canWriteDesign?: boolean;
+  onDesignSaved?: () => void;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [visualMode, setVisualMode] = useState<BuilderDetailMode>('pixel');
-  const folioDetail = bot ? resolveFolioDetail(bot) : null;
+  const [previewSpec, setPreviewSpec] = useState<BotDesignSpec | null>(null);
+  const resolvedSpec = bot ? previewSpec ?? botDesignSpec(bot) : null;
+  const viewBot = bot && previewSpec && !isPublicBot(bot) ? { ...bot, design_spec: previewSpec } : bot;
+  const folioDetail = viewBot ? resolveFolioDetail(viewBot) : null;
   const builderDetail = Boolean(folioDetail);
 
   useEffect(() => {
@@ -473,6 +484,7 @@ export function FolioDrawer({
 
   useEffect(() => {
     setVisualMode('pixel');
+    setPreviewSpec(null);
   }, [bot?.bot_id]);
 
   useEffect(() => {
@@ -523,7 +535,7 @@ export function FolioDrawer({
         data-testid="bestiary-drawer"
       >
         <div className="bestiary-drawer-top">
-          <span className="bestiary-mono bestiary-muted">FOLIO · READ-ONLY</span>
+          <span className="bestiary-mono bestiary-muted">{canWriteDesign ? 'FOLIO' : 'FOLIO · READ-ONLY'}</span>
           <button ref={closeRef} type="button" className="bestiary-button" onClick={onClose}>
             Close folio
           </button>
@@ -549,11 +561,13 @@ export function FolioDrawer({
                     <p
                       className="bestiary-design-pill"
                       data-testid="folio-design-pill"
-                      style={{ '--folio-accent': folioDetail.accentHex } as CSSProperties}
+                      style={{ '--folio-accent': resolvedSpec?.palette.accent ?? folioDetail.accentHex } as CSSProperties}
                     >
-                      {folioDesignLabel(folioDetail)}
+                      {resolvedSpec ? folioDesignLabelFromSpec(resolvedSpec, folioDetail) : folioDesignLabel(folioDetail)}
                     </p>
-                    <p className="bestiary-muted bestiary-design-bio">{folioDetail.subtitle}</p>
+                    <p className="bestiary-muted bestiary-design-bio">
+                      {resolvedSpec?.lore?.visualNote ?? folioDetail.subtitle}
+                    </p>
                   </>
                 ) : null}
                 <div className="bestiary-badges bestiary-folio-badges">
@@ -578,6 +592,19 @@ export function FolioDrawer({
                 reducedMotion={reducedMotion}
                 mode={visualMode}
                 onModeChange={setVisualMode}
+                designSpec={resolvedSpec}
+              />
+            ) : null}
+            {resolvedSpec && !isPublicBot(bot) ? (
+              <FolioDesignCustomizer
+                botId={bot.bot_id}
+                spec={resolvedSpec}
+                canWrite={canWriteDesign}
+                onPreview={setPreviewSpec}
+                onSaved={() => {
+                  setPreviewSpec(null);
+                  onDesignSaved?.();
+                }}
               />
             ) : null}
           </>

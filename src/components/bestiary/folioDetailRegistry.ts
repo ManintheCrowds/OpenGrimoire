@@ -1,4 +1,5 @@
-import type { BestiaryBot } from './bestiaryLogic';
+import type { BotDesignKit, BotDesignSpec } from '@/lib/bots/design-schema';
+import { isPublicBot, type BestiaryBot } from './bestiaryLogic';
 import {
   BUILDER_DETAIL_MANIFEST_URL,
   BUILDER_MODEL_URL,
@@ -161,7 +162,31 @@ export function matchFolioDetailBot(bot: FolioDetailBotRef): FolioDetailBotEntry
   return null;
 }
 
+const KIT_DETAIL: Record<Exclude<BotDesignKit, 'sigil'>, FolioDetailResolution> = {
+  sentry: FOLIO_DETAIL_BOTS[0],
+  'spirit-owl': FOLIO_DETAIL_BOTS[1],
+  'furnace-core': FOLIO_DETAIL_BOTS[2],
+  'server-shrine': FOLIO_DETAIL_BOTS[3],
+  'arcane-gyro': BUILDER_LANE_DETAIL,
+};
+
+export function botDesignSpec(bot: BestiaryBot): BotDesignSpec | null {
+  if (isPublicBot(bot)) return null;
+  return 'design_spec' in bot ? bot.design_spec : null;
+}
+
+export function resolveFolioDetailFromKit(kit: BotDesignKit): FolioDetailResolution | null {
+  if (kit === 'sigil') return null;
+  return KIT_DETAIL[kit];
+}
+
 export function resolveFolioDetail(bot: BestiaryBot): FolioDetailResolution | null {
+  const spec = botDesignSpec(bot);
+  if (spec) {
+    const sigilSprite = typeof bot.sprite_ref === 'string' && bot.sprite_ref.startsWith('sigil:');
+    if (spec.inferred && sigilSprite && !matchFolioDetailBot(bot)) return null;
+    return resolveFolioDetailFromKit(spec.baseKit);
+  }
   const perBot = matchFolioDetailBot(bot);
   if (perBot) return perBot;
   if (showsBuilderDetailToggle(bot)) return BUILDER_LANE_DETAIL;
@@ -172,8 +197,20 @@ export function showsFolioDetailToggle(bot: BestiaryBot): boolean {
   return resolveFolioDetail(bot) !== null;
 }
 
+export function folioTintStrength(bot: BestiaryBot, spec: BotDesignSpec | null = botDesignSpec(bot)): number {
+  if (!spec) return 0;
+  if (!spec.inferred) return 0.72;
+  if (matchFolioDetailBot(bot)) return 0;
+  if (showsBuilderDetailToggle(bot) && spec.baseKit === 'arcane-gyro') return 0;
+  return spec.baseKit === 'sigil' ? 0 : 0.72;
+}
+
 export function folioDesignLabel(entry: FolioDetailBotEntry): string {
   return `${FOLIO_ARCHETYPE_LABEL[entry.archetype]} · ${entry.title}`;
+}
+
+export function folioDesignLabelFromSpec(spec: BotDesignSpec, entry: FolioDetailResolution): string {
+  return `${FOLIO_ARCHETYPE_LABEL[spec.archetype]} · ${entry.title}`;
 }
 
 export function isFolioDetailBotEntry(entry: FolioDetailResolution): entry is FolioDetailBotEntry {
